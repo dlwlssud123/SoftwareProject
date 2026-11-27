@@ -43,7 +43,7 @@ uv run --extra embed python -m agetech_data.rag.serve
 3. 기존 기업 서버 .env에 공유 토큰과 `EMBEDDING_IMAGE=valueflow-embedding:local`, `RAG_EMBEDDING_URL=http://embedding:8091`을 비공개로 설정한다. WELFARE_RAG_ENABLED는 초기 확인 전 false로 유지한다.
 4. 새 compose.yaml이 반영된 기존 ValueFlow 작업 폴더에서 `docker compose --profile rag up -d embedding`으로 별도 서비스를 시작한다. 호스트 포트는 공개하지 않는다. 최초 모델 다운로드가 필요하며 캐시는 embedding_cache 볼륨에 남는다.
 5. `docker compose --profile rag exec -T embedding python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=3).read().decode())"`로 모델 로드와 준비 상태를 확인한다. 캐시 준비 후 HF_HUB_OFFLINE=1로 고정하여 시작 시 외부 조회를 막을 수 있다.
-6. 재영님이 만든 실제 `data/processed/rag`의 CSV·manifest를 준비한다. 기존 배포·적재 공통 잠금 아래 원본 복지 자료와 RAG를 `app.jobs.load_rag_index --index`의 apply/verify 절차로 적재하고 게시 원본 지문·MODEL_ID·차원·활성 판본을 대조한다. 기존 표와 적재 CLI를 재사용하므로 새 DB 마이그레이션은 없다.
+6. 데이터 담당이 만든 공공데이터 묶음(`deploy/make-data-bundle.py`)을 서버에서 `seed-data.sh`로 적재한다. 묶음에는 원본 복지 자료를 포함한 수집본과, 같은 수집본으로 만든 RAG CSV·manifest가 들어 있다. 스크립트는 배포·적재 공통 잠금 아래 원본을 적재·검증한 뒤 `app.jobs.load_rag_index`의 apply/verify로 게시 원본 지문·MODEL_ID·차원·활성 판본을 대조한다([배포 안내](../../deploy/README.md#공공데이터-전체rag-첫-적재)). 기존 표와 적재 CLI를 재사용하므로 새 DB 마이그레이션은 없다.
 7. 검증 후 WELFARE_RAG_ENABLED=true로 API를 재생성하고 실제 앱에서 전국·지역 질문, 근거 없음, 출처 열기, 서비스 실패를 확인한다. 이후 API 자동배포는 기본 compose의 RAG 환경 설정을 유지하며 임베딩 서비스는 명시적으로 구동한 상태여야 한다.
 
 기존 daily_refresh의 문서 임베딩 배치는 별도 KURE 프로세스를 쓸 수 있다. 질문 서비스와 배치가 동시에 모델 두 개를 올리지 않도록 정기 실행 순서·메모리 배치를 맞추는 것은 자동 적재 운영 작업에서 확인해야 한다. API 컨테이너에 무거운 모델을 설치하여 해결하지 않는다.
