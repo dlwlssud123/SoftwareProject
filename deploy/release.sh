@@ -84,6 +84,9 @@ install -m 644 -- "$source_dir/initdb/001-vector.sql" "$root/initdb/001-vector.s
 if [[ -f "$source_dir/refresh.sh" ]]; then
   install -m 755 -- "$source_dir/refresh.sh" "$root/refresh.sh"
 fi
+if [[ -f "$source_dir/refresh.compose.yaml" ]]; then
+  install -m 644 -- "$source_dir/refresh.compose.yaml" "$root/refresh.compose.yaml"
+fi
 set_image "$target"
 "${compose[@]}" up --detach --wait --wait-timeout "$wait_seconds" db
 backup="$root/backups/$(date -u +%Y%m%dT%H%M%SZ)-${revision:0:12}-$$.dump"

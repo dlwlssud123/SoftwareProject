@@ -1,0 +1,12 @@
+# Applied only to the one-off public-data refresh container (refresh.sh), never to the running API.
+# Public data API keys come from the server .env (Compose interpolation), so the API service and
+# command lines never carry them. Leave a key empty only if that source is not refreshed.
+services:
+  api:
+    mem_limit: 1536m
+    environment:
+      FOODSAFETY_API_KEY: ${FOODSAFETY_API_KEY:-}
+      DATA_GO_KR_SERVICE_KEY: ${DATA_GO_KR_SERVICE_KEY:-}
+      WELFARE_API_KEY: ${WELFARE_API_KEY:-}
+    healthcheck:
+      disable: true
