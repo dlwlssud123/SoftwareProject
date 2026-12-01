@@ -1,6 +1,7 @@
 """Connect Jaeyoung's published-source SQL and evidence rules to welfare answers."""
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -19,6 +20,8 @@ from app.schemas.welfare_chat import WelfareChatResult, WelfareChatSource
 from app.services import nvidia_ai, rag_embedding
 
 SEARCH_SQL = Path(__file__).resolve().parents[4] / "docs/data/sql/rag_search.sql"
+NO_EVIDENCE_ANSWER = "검색한 복지 자료에서 질문에 맞는 안내를 확인하지 못했어요. 복지 추천에서 직접 찾아보거나 거주지 주민센터에 문의해 주세요."
+logger = logging.getLogger("uvicorn.error")
 
 
 @lru_cache
@@ -138,20 +141,17 @@ def answer(db, payload):
     vector = rag_embedding.embed_query(payload.message)
     found = retrieve(db, vector, payload.region, payload.district)
     if evidence_status(found.hits) == "none":
-        return result(
-            found,
-            "검색한 복지 자료에서 질문에 맞는 안내를 확인하지 못했어요. 복지 추천에서 직접 찾아보거나 거주지 주민센터에 문의해 주세요.",
-            status="no_evidence",
-            selected=[],
-        )
+        return result(found, NO_EVIDENCE_ANSWER, status="no_evidence", selected=[])
     context = format_context(found.hits)
     # Release the read transaction while the model responds; check current sources again afterwards.
     db.commit()
     generated = None
+    reason = None
     try:
         generated = nvidia_ai.welfare_chat(payload.message, context)
-    except AppError:
-        pass  # A provider outage must not hide already-retrieved official sources.
+    except AppError as error:
+        # A provider outage must not hide already-retrieved official sources.
+        reason = error.code
     current = retrieve(db, vector, payload.region, payload.district)
     if signature(current) != signature(found):
         raise rag_embedding.unavailable("RAG_SOURCES_CHANGED")
@@ -160,15 +160,23 @@ def answer(db, payload):
         reference_numbers = {
             int(number) for number in re.findall(r"\[(\d+)\]", generated.answer)
         }
+        has_url = re.search(r"https?://|www\.", generated.answer, re.I) is not None
+        if not generated.citations and not reference_numbers and not has_url:
+            # The model read the sources and found none that answers the question;
+            # showing them as "related official sources" would mislead.
+            return result(found, NO_EVIDENCE_ANSWER, status="no_evidence", selected=[])
         # Never render a model URL; all links come from validated DB metadata.
         if (
             len(selected) == len(generated.citations)
             and reference_numbers == set(generated.citations)
-            and not re.search(r"https?://|www\.", generated.answer, re.I)
+            and not has_url
         ):
             return result(
                 found, generated.answer, status="generated", selected=selected
             )
+        reason = "url" if has_url else "citations"
+    # Reason codes only: no question, answer or source text in logs.
+    logger.warning("Welfare answer fell back to references reason=%s", reason)
     return result(
         found,
         "관련 공식 자료를 찾았어요. 지금은 AI 설명을 만들지 못했으니 아래 자료에서 지원 내용과 신청 방법을 확인해 주세요.",

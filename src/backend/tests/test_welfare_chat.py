@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import math
 from datetime import UTC, datetime
 from threading import BoundedSemaphore
@@ -214,22 +215,45 @@ def test_low_evidence_never_calls_generator(rag_db):
         ("없는 자료입니다. [5]", [5]),
         ("출처 없는 답변", [1]),
         ("https://example.test 안내 [1]", [1]),
+        ("자료 [1]을 보세요", []),
+        ("https://example.test 에서 확인", []),
     ],
 )
-def test_model_cannot_invent_citations_or_urls(rag_db, answer, citations):
+def test_model_cannot_invent_citations_or_urls(rag_db, caplog, answer, citations):
     client, _, _, generated = rag_db
     generated.return_value = WelfareGroundedAnswer(answer=answer, citations=citations)
     _, headers = guest(client)
-    result = ask(client, headers)
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        result = ask(client, headers)
     assert result["answer_status"] == "references_only" and result["sources"]
     assert "example.test" not in result["answer"]
+    reason = "url" if "https://" in answer else "citations"
+    assert f"fell back to references reason={reason}" in caplog.text
+    assert answer not in caplog.text
 
 
-def test_provider_failure_keeps_retrieved_sources(rag_db):
+def test_model_finding_no_matching_source_returns_no_evidence(rag_db):
+    # 2026-12-02 server: for a weather question the model answered with no citation;
+    # the five retrieved sources are not "related official sources" for it.
+    client, _, _, generated = rag_db
+    generated.return_value = WelfareGroundedAnswer(
+        answer="질문에 맞는 자료를 확인하지 못했어요.", citations=[]
+    )
+    _, headers = guest(client)
+    result = ask(client, headers)
+    assert result["answer_status"] == "no_evidence" and result["sources"] == []
+    assert result["provider"] == "references" and result["model"] is None
+    assert result["answer"].startswith("검색한 복지 자료에서")
+    assert generated.call_count == 1
+
+
+def test_provider_failure_keeps_retrieved_sources(rag_db, caplog):
     client, _, _, generated = rag_db
     generated.side_effect = AppError(503, "AI_UNAVAILABLE", "unavailable")
     _, headers = guest(client)
-    result = ask(client, headers)
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        result = ask(client, headers)
+    assert "fell back to references reason=AI_UNAVAILABLE" in caplog.text
     assert result["answer_status"] == "references_only" and result["model"] is None
     assert len(result["sources"]) == 2
 
