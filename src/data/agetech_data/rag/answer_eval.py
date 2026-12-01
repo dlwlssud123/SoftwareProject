@@ -457,7 +457,8 @@ def _rel(p: Path) -> str:
 
 
 def _sha(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+    """줄바꿈은 LF로 맞춰 잰다(core.autocrlf PC의 작업 사본이 CRLF여도 레포·서버와 같은 값)."""
+    return hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _now() -> str:

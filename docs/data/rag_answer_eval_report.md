@@ -10,7 +10,7 @@
 | 이용자 지역 | `대구광역시` `남구` (앱 복지 질문 화면과 같은 입력) |
 | 인덱스 판본 | `20261129T165412Z.754aa6a99c80` |
 | 대화 모델 | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` |
-| 질문 | `src/data/agetech_data/resources/rag_eval_questions.json` (sha256 `7bae79fd30c8`) 중 복지 18, 정답 없음 6 — 요청 24건 |
+| 질문 | `src/data/agetech_data/resources/rag_eval_questions.json` (sha256 `9aa76e79bfed`) 중 복지 18, 정답 없음 6 — 요청 24건 |
 | 결과 원본 | `docs/data/samples/rag_answer_eval_20261202.json` (답 글·붙은 자료 전문) |
 
 ## 1. 요약
