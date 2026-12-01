@@ -154,6 +154,9 @@ def test_real_request_contract_uses_fixed_host_json_and_no_redirect_policy(
         ('{"answer":""}', "stop"),
         ('{"answer":"hello","private":"data"}', "stop"),
         ('{"answer":"truncated"}', "length"),
+        ('{"answer":"하나"}\n\n{"answer":"둘"}', "stop"),
+        ('{"answer":"hello"}\n추가 설명', "stop"),
+        ('{"answer":"hello"}\n\n{"answer":"hello"', "stop"),
     ],
 )
 def test_invalid_or_truncated_outputs_do_not_become_success(
@@ -256,3 +259,20 @@ def test_welfare_provider_receives_only_question_and_public_evidence(
         "official_evidence": "[1] 공개 지원 안내",
     }
     assert len(body["messages"]) == 2
+
+
+@pytest.mark.parametrize("separator", ["\n\n", "\n", ""])
+def test_identical_repeated_answer_is_one_answer(configured, monkeypatch, separator):
+    # 2026-12-01 server: the model returned the same welfare JSON twice, which
+    # turned every grounded answer into references_only.
+    answer = (
+        '{"answer":"자료에 따르면 식사배달 지원이 있어요 [1] '
+        '실제 대상 여부는 담당 기관에서 확인해 주세요.","citations":[1]}'
+    )
+    monkeypatch.setattr(
+        nvidia_ai,
+        "build_opener",
+        lambda *_: Mock(open=Mock(return_value=reply(answer + separator + answer))),
+    )
+    result = nvidia_ai.welfare_chat("도시락 배달", "[1] 식사배달")
+    assert result.citations == [1] and result.answer.startswith("자료에 따르면")
