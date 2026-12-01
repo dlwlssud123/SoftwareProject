@@ -137,6 +137,16 @@ def signature(retrieval):
     ]
 
 
+CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+
+
+def shown_numbers(text):
+    """Source numbers a reader sees in the answer: [1], [1][2] or [1, 2]."""
+    return {
+        int(number) for group in CITATION.findall(text) for number in group.split(",")
+    }
+
+
 def answer(db, payload):
     vector = rag_embedding.embed_query(payload.message)
     found = retrieve(db, vector, payload.region, payload.district)
@@ -156,25 +166,31 @@ def answer(db, payload):
     if signature(current) != signature(found):
         raise rag_embedding.unavailable("RAG_SOURCES_CHANGED")
     if generated is not None:
-        selected = [h for h in found.hits if h.rank in generated.citations]
-        reference_numbers = {
-            int(number) for number in re.findall(r"\[(\d+)\]", generated.answer)
-        }
+        shown = shown_numbers(generated.answer)
         has_url = re.search(r"https?://|www\.", generated.answer, re.I) is not None
-        if not generated.citations and not reference_numbers and not has_url:
+        if not generated.citations and not shown and not has_url:
             # The model read the sources and found none that answers the question;
             # showing them as "related official sources" would mislead.
             return result(found, NO_EVIDENCE_ANSWER, status="no_evidence", selected=[])
+        # Every number the reader sees must open a retrieved source. The separate
+        # citations list only has to confirm the answer is grounded; numbers listed
+        # there but not shown in the text are not attached.
         # Never render a model URL; all links come from validated DB metadata.
         if (
-            len(selected) == len(generated.citations)
-            and reference_numbers == set(generated.citations)
+            generated.citations
+            and shown
+            and shown <= {h.rank for h in found.hits}
             and not has_url
         ):
+            selected = [h for h in found.hits if h.rank in shown]
             return result(
                 found, generated.answer, status="generated", selected=selected
             )
-        reason = "url" if has_url else "citations"
+        reason = (
+            "url"
+            if has_url
+            else f"citations shown={sorted(shown)} listed={sorted(generated.citations)} hits={len(found.hits)}"
+        )
     # Reason codes only: no question, answer or source text in logs.
     logger.warning("Welfare answer fell back to references reason=%s", reason)
     return result(

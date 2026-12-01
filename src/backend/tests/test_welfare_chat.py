@@ -232,6 +232,28 @@ def test_model_cannot_invent_citations_or_urls(rag_db, caplog, answer, citations
     assert answer not in caplog.text
 
 
+def test_shown_numbers_decide_attached_sources(rag_db, caplog):
+    client, _, _, generated = rag_db
+    _, headers = guest(client)
+    # Grouped numbers count; a listed number that is not shown is not attached.
+    for answer, citations, numbers in (
+        ("두 자료에 따르면 지원해요 [1, 2]", [1, 2], [1, 2]),
+        ("지원해요 [1][2]", [2], [1, 2]),
+        ("지원해요 [1]", [1, 2], [1]),
+    ):
+        generated.return_value = WelfareGroundedAnswer(
+            answer=answer, citations=citations
+        )
+        result = ask(client, headers)
+        assert result["answer_status"] == "generated", answer
+        assert [s["number"] for s in result["sources"]] == numbers
+    generated.return_value = WelfareGroundedAnswer(answer="안내 [1] [9]", citations=[1])
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        result = ask(client, headers)
+    assert result["answer_status"] == "references_only"
+    assert "reason=citations shown=[1, 9] listed=[1] hits=2" in caplog.text
+
+
 def test_model_finding_no_matching_source_returns_no_evidence(rag_db):
     # 2026-12-02 server: for a weather question the model answered with no citation;
     # the five retrieved sources are not "related official sources" for it.
