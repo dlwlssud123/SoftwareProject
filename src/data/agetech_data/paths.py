@@ -79,6 +79,8 @@ RAG_EVAL_QUESTIONS = Path(__file__).resolve().parent / "resources" / "rag_eval_q
 FOODS_PROCESSED = PROCESSED_DIR / "foods_v03.json"
 RECIPE_NUTRITION = PROCESSED_DIR / "recipe_ingredient_nutrition.json"
 NUTRITION_MAPPING_REPORT = REPORTS_DIR / "nutrition_mapping_report.md"
+# 계산 영양을 원천의 1인분 표기와 대조한 점검 보고서(커밋) — nutrition.accuracy
+NUTRITION_VALIDATION_REPORT = REPORTS_DIR / "nutrition_validation_report.md"
 NUTRITION_API_SAMPLE = REPORTS_DIR / "samples" / "nutrition_api_sample.json"
 
 RECIPES_API = PROCESSED_DIR / "recipes_api.json"
