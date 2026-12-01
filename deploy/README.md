@@ -67,7 +67,67 @@ curl --fail 'http://127.0.0.1:18081/api/v1/recipes?limit=1'
 
 스크립트는 배포와 같은 잠금을 잡고 DB를 먼저 백업한다. 배포된 이미지와 DB 네트워크를 재사용하는 일회성 컨테이너에서 `alembic upgrade head` → 원천 dry-run → 레시피/식품 적재 → 적재 검증 → 계산 영양 매핑 → 매핑 검증을 수행한다. 각 단계는 별도 트랜잭션이므로 중간 실패 시 결과를 확인한 뒤 재시도한다. DB를 자동 복원·삭제하지 않는다. 원천 파일은 읽기 전용으로 연결하며 API 컨테이너를 재시작하지 않고 서비스 포트를 추가하지 않는다. 적재 컨테이너만 `seed.compose.yaml`로 메모리 상한 1,536MiB·healthcheck 비활성화를 적용한다. 기존 API·DB 메모리 제한은 그대로다.
 
-복지·급식소·제철·RAG는 이 패키지에 포함하지 않는다. 이들 수집본과 임베딩 실행 환경을 준비한 다음 별도 적재한다. 해당 파일이 없는 상태에서 전체 `daily_refresh --skip-refresh --verify`를 실행하면 미존재 파일 단계가 실패하므로 두 원천 초기 적재와 구분한다. 새 서버의 실제 적재는 서버 명령의 출력·검증 결과를 확인한 뒤 완료로 기록한다.
+복지·급식소·제철·RAG는 이 패키지에 포함하지 않는다. 이들은 아래 [공공데이터 전체·RAG 첫 적재](#공공데이터-전체rag-첫-적재) 묶음으로 적재한다. 해당 파일이 없는 상태에서 전체 `daily_refresh --skip-refresh --verify`를 실행하면 미존재 파일 단계가 실패하므로 두 원천 초기 적재와 구분한다. 새 서버의 실제 적재는 서버 명령의 출력·검증 결과를 확인한 뒤 완료로 기록한다.
+
+## 공공데이터 전체·RAG 첫 적재
+
+서버에는 임베딩 환경이 없고 `data/`가 비어 있어 정기 갱신(`refresh.sh`)만으로는 복지·급식소·제철·RAG를 채우지 못한다. 데이터 담당이 작업 PC에서 만든 묶음으로 한 번 채운다.
+
+작업 PC에서는 여섯 원천을 새로 수집하고, 같은 수집본으로 RAG 인덱스를 만든 뒤 묶는다. `<embed python>`은 `uv sync --extra embed`로 만든 루트 가상환경의 python이다.
+
+```powershell
+uv run --no-sync python -m agetech_data.refresh
+cd src/backend
+uv run --no-sync python -m agetech_data.welfare.build --no-report
+uv run --no-sync python -m agetech_data.recipes.contract --input ../../data/raw/recipes/cookrcp01_all.json --no-sample --corrections ../../src/frontend/assets/data/recipe_corrections.json --output-json ../../data/processed/recipes_api_all.json
+<embed python> -m agetech_data.rag.index
+<embed python> -m agetech_data.rag.export
+cd ../..
+python deploy/make-data-bundle.py
+scp -P 1190 dist/valueflow-public-data.tar.gz kapje90@210.90.113.81:Documents/
+```
+
+`make-data-bundle.py`는 여섯 원천(레시피·식품 영양·중앙/지자체 복지·무료급식소·제철)의 완전한 수집본, 복지 상세 캐시 두 개, RAG `manifest.json`·`rag_chunk.csv`를 `dist/valueflow-public-data.tar.gz`로 묶는다. 묶기 전에 다음을 확인한다.
+
+- 수집본마다 완전성·건수·항목 체크섬이 맞는지
+- RAG가 바로 이 수집본으로 만들어졌는지: manifest `data_versions`가 수집본 파일 해시의 앞 12자리와 같아야 한다
+- KURE 모델·차원이 맞고, CSV 행 수가 manifest와 같은지
+- 인증 키 이름의 칸·URL 인증 정보, 환경변수나 `.env`에 있는 키 값이 어느 파일에도 없는지
+
+`.env`·개인키·사용자 DB는 넣지 않는다.
+
+로그인한 서버에서 새 폴더에 풀고 실행한다.
+
+```bash
+data_dir=$(mktemp -d "$HOME/Documents/ValueFlow-data.XXXXXX")
+tar -xzf ~/Documents/valueflow-public-data.tar.gz -C "$data_dir"
+cd "$data_dir"
+bash seed-data.sh "$HOME/Documents/ValueFlow"
+```
+
+`seed-data.sh`는 다음 순서로 진행한다.
+
+1. 체크섬을 확인하고 배포 잠금을 잡는다.
+2. 서버 `data/`에 같은 이름인데 내용이 다른 파일이 있으면 중단한다. 서버가 이 묶음보다 새 수집본을 가졌을 수 있어서 덮어쓰지 않는다. 같은 파일이면 그대로 두므로 실패 뒤 다시 실행할 수 있다.
+3. DB를 백업하고 파일을 `data/`에 설치한다. 설치한 수집본은 이후 정기 갱신의 이전 판본·복지 상세 캐시로 쓰인다.
+4. `seed.compose.yaml`(1,536MiB)의 일회성 컨테이너에서 `alembic upgrade head`를 실행한다.
+5. 같은 컨테이너에서 `daily_refresh --skip-refresh --verify`로 모든 원천의 적재·검증과 재료 매핑을 실행한다. RAG 만들기 단계는 임베딩 환경이 없어 `no_embed_env`로 건너뛴다.
+6. 묶음의 인덱스를 `load_rag_index --apply`로 올리고 `--verify`로 확인한다.
+
+끝나면 출력의 `chunks` 항목마다 `loaded`와 `in_index`가 같은지, 마지막에 `verified: true`가 나오는지 본다. 서버가 묶음보다 새 복지 스캔을 이미 적재했다면 `import_welfare`가 오래된 수집본이라 거부한다. 그때는 새로 수집해 묶음을 다시 만든다.
+
+수집본이 더 새로워도 거부될 수 있다. 서버 DB의 복지 상세가 묶음의 상세 캐시보다 나중에 받은 것이고 내용이 다르면, 옛 상세로 새 활성 판본을 덮지 않으려고 막는다. 2026-11-28 서버에서는 11/24 상세 100건과 묶음의 11/05 캐시 상세가 이 경우였다. 서버에 있는 사업은 서버 상세보다 나중에 상세를 다시 받는다. 방법은 상세 캐시에서 해당 항목을 지우고 수집하는 것이고, 중앙 상세는 하루 100건 한도라 하루에 다 못 받을 수 있다. 그다음 묶음을 다시 만든다. `import_welfare`는 실패 이유를 출력하지 않는다. 확인하려면 같은 일회성 컨테이너에서 `prepare_import`·`apply_import`를 롤백하는 트랜잭션 안에서 실행해 오류 메시지를 본다. RAG 질문 서비스를 켜는 방법은 [복지 RAG 안내](../docs/data/welfare_rag_api.md) 7단계를 따른다.
+
+2026-11-28 시험(11/28 수집본, 묶음 21 MB): 11/13 수집본을 먼저 적재한 DB에 main 코드로 같은 순서를 실행했다. 적재·검증 단계는 모두 정상이었고(2분 45초), RAG 3,373청크가 전부 게시 행에 연결·활성화됐다(`verified: true`). 스크립트 자체는 `deploy/test_data_bundle.py`가 가짜 docker로 시험한다. 설치, 같은 파일로 재실행, 다른 수집본이 있을 때 거부, 손상된 묶음 거부를 확인한다.
+
+2026-11-30 기업 서버 적재(11/28~30 KST 수집본): 17단계 중 13단계가 정상이었고 RAG 만들기 4단계는 `no_embed_env`로 건너뛰었다(151초). 결과는 다음과 같다.
+
+- 복지: 중앙 130·지자체 1,341건(대구 남구 14건)
+- 무료급식소: 게시 1,040곳
+- 제철 123개, 레시피 1,151건(계산 영양 전부 완전)
+- RAG: 3,373청크 전부 게시 행에 연결돼 활성화됐다(`verified: true`). 이전 활성 판본(209청크)은 직전 판본으로 남아 있다.
+
+앞선 두 번은 위의 '서버 상세가 더 새로운' 경우로 복지만 롤백됐다.
 
 ## GitHub 설정과 활성화
 
