@@ -400,7 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_out:
         args.json_out.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     a = res["A"]["by_nutrient"]["energy_kcal"]
-    print(f"게시 대상 {res['recipes']}건 중 계산 완료 {res['complete']}건 — N인분 {res['A']['recipes']}건 열량 계산÷원천 "
+    print(f"게시 대상 {res['recipes']}건 중 계산 완료 {res['complete']}건 - N인분 {res['A']['recipes']}건 열량 계산÷원천 "
           f"{a['median_ratio']:.2f}, 1g당 열량 {res['C']['median_ratio']:.2f} → {_rel(args.report)}")
     if "server" in res:
         s = res["server"]
