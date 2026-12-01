@@ -73,6 +73,7 @@ RECIPES_API_ALL = PROCESSED_DIR / "recipes_api_all.json"
 # RAG 검색 인덱스(청크·벡터·목록, gitignore)와 검색 평가 보고서·평가 질문(커밋)
 RAG_INDEX_DIR = PROCESSED_DIR / "rag"
 RAG_SEARCH_REPORT = REPORTS_DIR / "rag_search_report.md"
+RAG_ANSWER_EVAL_REPORT = REPORTS_DIR / "rag_answer_eval_report.md"
 RAG_EVAL_QUESTIONS = Path(__file__).resolve().parent / "resources" / "rag_eval_questions.json"
 
 # 영양 매핑 가공 결과(gitignore)와 보고서(커밋)
