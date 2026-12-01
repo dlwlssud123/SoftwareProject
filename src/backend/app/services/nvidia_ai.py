@@ -86,6 +86,24 @@ def sanitize_photo(encoded):
         ) from None
 
 
+def _single_json(text):
+    """Parse one JSON value, also when the model repeats the identical value.
+
+    The reasoning model sometimes writes its whole JSON answer twice (seen on every
+    welfare answer on 2026-12-01). An exact repeat carries the same answer; any other
+    text after the first value is still rejected.
+    """
+    decoder = json.JSONDecoder()
+    value, end = decoder.raw_decode(text)
+    rest = text[end:].lstrip()
+    while rest:
+        repeated, end = decoder.raw_decode(rest)
+        if repeated != value:
+            raise ValueError("More than one different JSON value")
+        rest = rest[end:].lstrip()
+    return value
+
+
 def _generate(system, content, result_type):
     settings = check_enabled()
     body = json.dumps(
@@ -128,7 +146,7 @@ def _generate(system, content, result_type):
         text = text.strip()
         if text.startswith("```json\n") and text.endswith("```"):
             text = text[8:-3].strip()
-        return result_type.model_validate(json.loads(text))
+        return result_type.model_validate(_single_json(text))
     except HTTPError as error:
         status = error.code
         error.close()
