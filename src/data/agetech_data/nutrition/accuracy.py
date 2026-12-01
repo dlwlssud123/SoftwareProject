@@ -120,7 +120,8 @@ def diff_summary(pairs: list[tuple[float, float]]) -> dict:
 def grams_counted(recipe: dict) -> float:
     """계산에 들어간 재료 g 합(먹지 않는 재료·환산 못 한 재료 제외, 물 포함)."""
     return sum(i["grams"]["grams"] or 0 for i in recipe["ingredients"]
-               if i.get("contribution") is not None and i["grams"].get("grams"))
+               if (i.get("contribution") is not None or i.get("match", {}).get("status") == "water")
+               and i["grams"].get("grams"))
 
 
 def energy_by_gram_status(recipe: dict) -> dict[str, float]:
@@ -409,3 +410,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

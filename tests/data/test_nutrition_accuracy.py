@@ -5,11 +5,36 @@ import pytest
 from agetech_data.nutrition.accuracy import (
     analyze,
     compare_server,
+    collect,
+    grams_counted,
     ranks,
     ratio_summary,
     render,
     spearman,
 )
+
+
+def test_water_weight_is_counted_without_a_nutrient_contribution(sample_foods):
+    row = {"RCP_SEQ": "7", "RCP_NM": "양파국", "RCP_PARTS_DTLS": "양파 100g, 물 900g",
+           "MANUAL01": "1. 양파를 물에 넣고 끓인다", "INFO_ENG": "29", "INFO_WGT": "1000"}
+    [record] = collect([row], sample_foods, ())
+    assert record["complete"]
+    assert record["grams"] == pytest.approx(1000)
+    assert record["computed"]["energy_kcal"] == pytest.approx(29)
+    assert analyze([record])["C"]["median_ratio"] == pytest.approx(1)
+
+
+def test_water_does_not_include_excluded_or_unconverted_ingredients():
+    recipe = {"ingredients": [
+        {"grams": {"grams": 900}, "match": {"status": "water"}, "contribution": None},
+        {"grams": {"grams": None}, "match": {"status": "water"}, "contribution": None},
+        {"grams": {"grams": 100}, "match": {"status": "exact"}, "contribution": {"energy_kcal": 29}},
+        {"grams": {"grams": 200}, "match": {"status": "excluded"}, "contribution": None},
+        {"grams": {"grams": 15}, "match": {"status": "excluded", "rule": "recipe:counted_in_parts"},
+         "contribution": None},
+        {"grams": {"grams": 50}, "match": {"status": "unmapped"}, "contribution": None},
+    ]}
+    assert grams_counted(recipe) == 1000
 
 
 def test_ranks_average_ties_and_spearman_direction():
@@ -89,3 +114,4 @@ def test_report_is_deterministic_and_lists_fixes():
                         "action": "batch_share", "ratio": 0.121}]}
     a, b = render(inputs, res, fixes), render(inputs, res, fixes)
     assert a == b and "| 587 | 두부 카프리제 | 다른 요리 |" in a and "× 0.121" in a
+
