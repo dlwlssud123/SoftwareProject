@@ -147,21 +147,38 @@ def shown_numbers(text):
     }
 
 
-def misattributed(text, hits, selected, min_title=6):
+PARTICLES = "은는이가을를의에와과도로으만"
+
+
+def names(text, title):
+    """Whether the text names a program title as a word of its own.
+
+    기초연금 counts in "기초연금 [1]" or "기초연금은", but not inside a longer word
+    such as 기초연금수급자 (a recipient group of another program).
+    """
+    if len(title) < 3:
+        return False
+    start = text.find(title)
+    while start != -1:
+        before = text[start - 1] if start else " "
+        after = text[start + len(title) : start + len(title) + 1] or " "
+        if not ("가" <= before <= "힣") and (
+            not ("가" <= after <= "힣") or after in PARTICLES
+        ):
+            return True
+        start = text.find(title, start + 1)
+    return False
+
+
+def misattributed(text, hits, selected):
     """The answer names another retrieved program but none of the attached ones.
 
-    Seen 2026-12-02 (2 of 31 answers): the text described program [3] while
-    showing and listing [1], so the attached source did not support the answer.
-    Short titles are skipped because they also occur inside other words
-    (for example 기초연금 in 기초연금수급자).
+    Seen 2026-12-02 (3 of 65 answers): the text described program [2] or [3]
+    while showing and listing [1], so the attached source did not support it.
     """
     attached = {h.rank for h in selected}
-    others = any(
-        len(h.title) >= min_title and h.title in text
-        for h in hits
-        if h.rank not in attached
-    )
-    return others and not any(h.title in text for h in selected)
+    others = any(names(text, h.title) for h in hits if h.rank not in attached)
+    return others and not any(names(text, h.title) for h in selected)
 
 
 def answer(db, payload):

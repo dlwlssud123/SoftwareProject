@@ -262,6 +262,26 @@ def test_shown_numbers_decide_attached_sources(rag_db, caplog):
         assert "reason=citations " + reason in caplog.text
 
 
+def test_program_name_counts_only_as_a_word_of_its_own():
+    from types import SimpleNamespace
+
+    from app.services.welfare_rag import misattributed, names
+
+    assert names("기초연금 [1] 안내", "기초연금") and names(
+        "기초연금은 매달", "기초연금"
+    )
+    assert not names("기초연금수급자에게 할인", "기초연금")
+    assert not names("국민기초연금", "기초연금")
+    hits = [
+        SimpleNamespace(rank=1, title="장애인연금"),
+        SimpleNamespace(rank=2, title="기초연금"),
+    ]
+    # 2026-12-02 server: "기초연금 [1]" while [1] was 장애인연금.
+    assert misattributed("기초연금 [1] 실제 대상 여부는 확인해 주세요.", hits, hits[:1])
+    assert not misattributed("기초연금수급자도 할인돼요 [1]", hits, hits[:1])
+    assert not misattributed("장애인연금과 기초연금이 있어요 [1]", hits, hits[:1])
+
+
 def test_answer_naming_another_retrieved_program_is_not_attributed(rag_db, caplog):
     # 2026-12-02 server: the text described program [3] while citing [1].
     client, _, _, generated = rag_db
@@ -270,7 +290,6 @@ def test_answer_naming_another_retrieved_program_is_not_attributed(rag_db, caplo
         answer="안내 [1] [2]", citations=[1, 2]
     )
     titles = {s["number"]: s["title"] for s in ask(client, headers)["sources"]}
-    assert len(titles[2]) >= 6
     generated.return_value = WelfareGroundedAnswer(
         answer=f"{titles[2]}에서 도와줘요 [1]", citations=[1]
     )
