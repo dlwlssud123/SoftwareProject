@@ -233,7 +233,8 @@ def apply_import(session: Session, plan: WelfarePlan) -> dict:
             and service.active_revision_id != (revision.id if revision else None)
         ):
             raise ValueError(
-                "Stale detail checkpoint conflicts with a newer active revision; recollect details"
+                f"Stale detail checkpoint for {source_id} conflicts with a newer active "
+                "revision; recollect that detail"
             )
         if revision is None:
             revision = WelfareRevision(
@@ -395,9 +396,20 @@ def main(argv: list[str] | None = None) -> int:
                 }
                 for plan in plans
             }
-    except (OSError, ValueError, KeyError, TypeError, SQLAlchemyError):
+    except ValueError as error:
+        # Our own checks (snapshot, timestamps, source IDs): the reason is safe to show and is
+        # what an operator needs, e.g. which service has a stale detail.
         print(
-            "Welfare import failed. Check complete snapshot, timestamps, official source IDs/URLs and database schema. Transaction was not committed.",
+            f"Welfare import failed: {error}. Transaction was not committed.",
+            file=sys.stderr,
+        )
+        return 1
+    except (OSError, KeyError, TypeError, SQLAlchemyError) as error:
+        # Database errors can carry connection details: name the type only.
+        print(
+            f"Welfare import failed ({type(error).__name__}). Check complete snapshot, "
+            "timestamps, official source IDs/URLs and database schema. "
+            "Transaction was not committed.",
             file=sys.stderr,
         )
         return 1

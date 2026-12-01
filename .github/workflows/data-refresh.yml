@@ -2,10 +2,11 @@ name: Public Data Refresh
 
 on:
   schedule:
-    # 18:00 UTC = 03:00 KST
-    # Sun 18:00 UTC -> Mon 03:00 KST (weekly full refresh)
-    # Mon-Fri, Sat 18:00 UTC -> Tue-Sun 03:00 KST (daily welfare refresh)
-    - cron: '0 18 * * *'
+    # 18:00 UTC = 03:00 KST the next day. The mode follows the cron entry that fired, not the
+    # start time: scheduled runs can start hours late (2026-11-26: 7.5 h), so a Sunday run may
+    # begin on Monday UTC.
+    - cron: '0 18 * * 0'    # Monday 03:00 KST: weekly full refresh
+    - cron: '0 18 * * 1-6'  # Tuesday-Sunday 03:00 KST: daily welfare refresh
   workflow_dispatch:
     inputs:
       mode:
@@ -41,6 +42,9 @@ jobs:
           DEPLOY_PORT: ${{ vars.VALUEFLOW_DEPLOY_PORT }}
           DEPLOY_USER: ${{ vars.VALUEFLOW_DEPLOY_USER }}
           DEPLOY_DIR: ${{ vars.VALUEFLOW_DEPLOY_DIR }}
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          DISPATCH_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           umask 077
@@ -48,16 +52,12 @@ jobs:
           [[ "$DEPLOY_PORT" =~ ^[0-9]{1,5}$ && "$DEPLOY_DIR" =~ ^/[a-zA-Z0-9_./-]+$ ]]
           [[ "$DEPLOY_DIR" != / && "$DEPLOY_DIR" != *..* && -n "$SSH_KEY" && -n "$KNOWN_HOSTS" ]]
 
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            selected_mode="${{ inputs.mode }}"
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            selected_mode=$DISPATCH_MODE
+          elif [[ "$SCHEDULE" == '0 18 * * 0' ]]; then
+            selected_mode=full
           else
-            # In UTC: Sunday(7) 18:00 UTC is Monday 03:00 KST
-            weekday=$(date -u +%u)
-            if [[ "$weekday" -eq 7 ]]; then
-              selected_mode="full"
-            else
-              selected_mode="welfare_only"
-            fi
+            selected_mode=welfare_only
           fi
 
           case "$selected_mode" in
@@ -85,11 +85,20 @@ jobs:
           hosts="$RUNNER_TEMP/valueflow-hosts"
           printf '%s\n' "$SSH_KEY" > "$key"
           printf '%s\n' "$KNOWN_HOSTS" > "$hosts"
-          trap 'rm -f -- "$key" "$hosts"' EXIT
+          log="$RUNNER_TEMP/valueflow-refresh.log"
+          trap 'rm -f -- "$key" "$hosts" "$log"' EXIT
           ssh_opts=(-i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$hosts" -o ConnectTimeout=15)
           target="$DEPLOY_USER@$DEPLOY_HOST"
 
-          # Execute refresh.sh on the target server
-          ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "bash '$DEPLOY_DIR/refresh.sh' $refresh_args"
+          # Execute refresh.sh on the target server; keep its output to report skipped RAG steps.
+          status=0
+          ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "bash '$DEPLOY_DIR/refresh.sh' $refresh_args" 2>&1 | tee "$log" || status=$?
 
-          printf '### Data Refresh Completed\nMode: %s\nArguments: %s\n' "$selected_mode" "$refresh_args" >> "$GITHUB_STEP_SUMMARY"
+          rag_note='-'
+          if grep -q 'no_embed_env' "$log"; then
+            # The job still succeeds: imports are fine, only the search index is not rebuilt.
+            echo "::warning title=RAG index not rebuilt::The server has no embedding environment, so rag_index was skipped. Welfare services that changed drop out of RAG search until a new index is loaded (deploy/README.md)."
+            rag_note='not rebuilt (no_embed_env)'
+          fi
+          printf '### Data Refresh\nMode: %s\nArguments: %s\nExit code: %s\nRAG index: %s\n' "$selected_mode" "$refresh_args" "$status" "$rag_note" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

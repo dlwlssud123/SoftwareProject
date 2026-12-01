@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.jobs.import_welfare import (
     apply_import,
     expire_notices,
+    main,
     open_notice_condition,
     prepare_import,
     verify_import,
@@ -267,6 +268,43 @@ def test_postgres_welfare_idempotency_and_semantic_revisions(tmp_path, pg_connec
         with session.begin():
             assert count(session, DataImportRun) == 3
             assert verify_import(session, third)["service_revisions"] == 2
+
+
+def stale_detail_snapshot(tmp_path, day, detail_day, key="WLF1"):
+    """A newer scan whose detail for `key` was fetched before `detail_day` (an old cache entry)."""
+    path = snapshot(tmp_path, day=day)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    item = next(i for i in data["items"] if i["servId"] == key)
+    item["detail_status"] = "cached"
+    item["detail_fetched_at"] = (START + timedelta(days=detail_day)).isoformat()
+    data["meta"]["items_sha256"] = sha256_json(data["items"])
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_postgres_stale_detail_names_the_service(tmp_path, pg_connection):
+    # Server state: day 5 scan with a changed WLF1 detail. The next scan (day 6) still carries
+    # the day-1 cached detail with the old content, so it must not replace the active revision.
+    newer = prepare_import(snapshot(tmp_path, day=5, changed=True))
+    stale = prepare_import(stale_detail_snapshot(tmp_path, day=6, detail_day=1))
+    with Session(pg_connection) as session:
+        with session.begin():
+            apply_import(session, newer)
+        with (
+            pytest.raises(ValueError, match="Stale detail checkpoint for WLF1"),
+            session.begin(),
+        ):
+            apply_import(session, stale)
+        with session.begin():
+            assert verify_import(session, newer)["service_revisions"] == 2
+
+
+def test_cli_prints_the_reason_of_a_rejected_snapshot(tmp_path, capsys):
+    path = partial_snapshot(tmp_path)
+    assert main(["--source", "central", "--input", str(path), "--dry-run"]) == 1
+    error = capsys.readouterr().err
+    assert "Welfare snapshot is incomplete" in error
+    assert "Transaction was not committed" in error
 
 
 def test_postgres_missing_requires_distinct_complete_scans_and_can_return(

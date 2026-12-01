@@ -30,6 +30,12 @@ flock -n 9 || {
 }
 
 compose=(docker compose --project-name "$project" --project-directory "$root" --env-file "$root/.env" --file "$root/compose.yaml")
+# Public data keys (from .env) and the import memory limit apply only to this one-off container.
+if [[ -f "$root/refresh.compose.yaml" ]]; then
+  compose+=(--file "$root/refresh.compose.yaml")
+else
+  echo "refresh.compose.yaml not found: public data keys are not passed, collection will fail." >&2
+fi
 
 # Verify database container is running and healthy
 db_container=$("${compose[@]}" ps --quiet db)

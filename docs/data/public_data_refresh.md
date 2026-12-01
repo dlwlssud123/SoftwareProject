@@ -145,7 +145,8 @@ RAG_PYTHON=<embed extra가 깔린 python> uv run python -m app.jobs.daily_refres
 서버 배포 후 같은 배포 경로에서 `alembic upgrade head`를 실행한다. 전체 수집본을 준비한 다음 `python -m app.jobs.daily_refresh --skip-refresh --verify`를 한 번 실행해 적재와 검증 결과를 확인한다. RAG까지 운영할 때는 단계 기록에서 `rag_load_verify`가 `ok`인지도 확인하고 예약 실행을 등록한다. API 키는 기존 환경변수 또는 저장소 루트 `.env`, DB 연결은 백엔드 `.env`에 둔다.
 
 - **월요일 03:00 KST**에 전체를 수집·적재·검증한다. 복지와 함께 레시피·식품 영양·급식소·제철을 갱신하고 레시피 계산 영양을 다시 확인한다.
-- **화~일요일 03:00 KST**에 `--welfare-only --verify`로 중앙부처·지자체 복지만 수집·적재·검증한다. RAG는 주간 실행에서 만든 `recipes_api_all.json`과 제철 수집본을 재사용한다. 입력 파일이 빠지거나 복지 검증이 끝나지 않으면 RAG 단계가 건너뛰어지고 직전 인덱스를 계속 사용한다. 전체 종료 상태와 단계별 `skipped` 이유를 함께 확인한다.
+- **화~일요일 03:00 KST**에 `--welfare-only --verify`로 중앙부처·지자체 복지만 수집·적재·검증한다. RAG는 주간 실행에서 만든 `recipes_api_all.json`과 제철 수집본을 재사용한다. 입력 파일이 빠지거나 복지 검증이 끝나지 않거나 임베딩 환경이 없으면 RAG 단계를 건너뛰고 직전 인덱스가 활성으로 남는다. 다만 그날 내용이 바뀌어 새 판본이 게시된 복지 사업의 청크는 게시 지문이 달라 검색에서 빠진다. 바뀐 사업을 옛 내용으로 답하지 않으려는 설계다(`rag_source_active`). 전체 종료 상태와 단계별 `skipped` 이유를 함께 확인한다.
+- **기업 서버**는 배포 디렉토리의 `refresh.sh`가 일회성 API 컨테이너에서 이 명령을 실행한다(GitHub Actions 예약, [배포 안내](../../deploy/README.md#공공데이터-정기-갱신-예약-실행-4번-작업)). 그 컨테이너에는 임베딩 환경이 없어서 RAG는 위처럼 매번 건너뛴다. 공공데이터 키는 서버 `.env`에 두고 `refresh.compose.yaml`이 갱신 컨테이너에만 넘긴다.
 
 아래 crontab 예시는 서버의 cron 시간대가 KST이고 저장소가 `/srv/valueflow`에 배치됐을 때 사용한다. UTC 서버에서는 화~일 KST 실행을 `0 18 * * 1-6`, 월요일 KST 실행을 `0 18 * * 0`으로 넣는다. 배포 경로와 Python 경로는 서버에 맞춘다.
 

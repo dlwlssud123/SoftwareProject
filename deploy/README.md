@@ -209,14 +209,17 @@ bash deploy/test-release.sh valueflow-backend:ci "$(git rev-parse HEAD)"
 
 서버 배포 디렉토리의 `refresh.sh`는 일회성 API 컨테이너를 띄워 DB 잠금과 데이터 볼륨 마운트 하에 안전하게 `daily_refresh.py`를 실행한다.
 
+- **공공데이터 키**: 서버 `.env`에 `FOODSAFETY_API_KEY`(레시피)와 `DATA_GO_KR_SERVICE_KEY`(식품 영양·복지·급식소·제철, 복지는 `WELFARE_API_KEY`도 읽음)를 넣는다. 배포가 함께 설치하는 `refresh.compose.yaml`이 이 값과 적재 메모리 상한 1,536MiB를 갱신 컨테이너에만 넘긴다. 상시 API 컨테이너와 명령줄에는 키가 들어가지 않는다. 키가 없으면 수집 단계가 `... 가 비어 있습니다`로 실패하고, 마지막 정상 수집본을 유지한다(2026-11-27~29 예약 실행이 이 상태였다).
 - **복지 매일 갱신**: 화~일 03:00 KST (`--welfare-only --verify`)
 - **레시피·영양 주간 갱신**: 월 03:00 KST (`--verify`)
 - **예약 방식**:
-  1. **GitHub Actions 스케줄러 (`.github/workflows/data-refresh.yml`)**: 매일 18:00 UTC (03:00 KST)에 기업 서버로 SSH 연결해 `refresh.sh`를 자동 호출하며, `workflow_dispatch`를 통한 즉시 수동 실행 및 상태 확인도 지원한다.
-  2. **서버 crontab 등록** (KST 시간대 서버 기준):
+  1. **GitHub Actions 스케줄러 (`.github/workflows/data-refresh.yml`)**: 18:00 UTC(다음 날 03:00 KST)에 기업 서버로 SSH 연결해 `refresh.sh`를 호출한다. 일요일 항목(`0 18 * * 0`)이 주간 전체, 월~토 항목(`0 18 * * 1-6`)이 복지만이다. 모드는 시작 시각의 요일이 아니라 실행된 예약 항목으로 정한다. GitHub 예약은 몇 시간 늦게 시작할 수 있기 때문이다(2026-11-26 예약분은 7.5시간 늦게 시작). `workflow_dispatch`로 즉시 수동 실행도 할 수 있다.
+  2. **서버 crontab 등록** (KST 시간대 서버 기준). Actions 예약과 함께 켜지 않는다. 같은 잠금을 쓰므로 늦게 온 쪽은 건너뛴다.
      ```cron
      0 3 * * 1 /home/kapje90/Documents/ValueFlow/refresh.sh --verify >> /home/kapje90/Documents/ValueFlow/data/processed/cron.log 2>&1
      0 3 * * 0,2-6 /home/kapje90/Documents/ValueFlow/refresh.sh --welfare-only --verify >> /home/kapje90/Documents/ValueFlow/data/processed/cron.log 2>&1
      ```
 - 장애 시 스냅샷 롤백과 DB 트랜잭션 롤백으로 기존 정상 데이터가 안전하게 유지되며, 최근 성공 시각과 실패 단계는 `job_runs` 테이블 및 관리자 웹 **[수집 작업]** 화면에서 확인할 수 있다.
+- **RAG 인덱스는 서버에서 다시 만들지 않는다.** API 이미지에는 임베딩 환경(torch·KURE)이 없어서 `rag_index`가 매번 `no_embed_env`로 건너뛴다. 적재는 정상이라 작업은 성공으로 끝난다. 대신 Actions 실행에 'RAG index not rebuilt' 경고와 요약 줄을 남긴다. 직전 인덱스는 계속 검색되지만, 그 뒤 내용이 바뀐 복지 사업의 청크는 게시 지문이 달라 검색에서 빠진다. 바뀐 사업을 옛 내용으로 답하지 않으려는 설계다. 새 인덱스는 작업 PC에서 같은 수집본으로 만들어 올린다.
+- 복지 적재가 거부되면 단계 오류에 이유가 그대로 나온다. 예: `Stale detail checkpoint for WLF00001179 ...`는 서버에 그 사업의 더 새 상세가 있다는 뜻이니, 그 상세를 다시 받는다.
 
