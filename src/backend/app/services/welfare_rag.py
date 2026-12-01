@@ -147,6 +147,23 @@ def shown_numbers(text):
     }
 
 
+def misattributed(text, hits, selected, min_title=6):
+    """The answer names another retrieved program but none of the attached ones.
+
+    Seen 2026-12-02 (2 of 31 answers): the text described program [3] while
+    showing and listing [1], so the attached source did not support the answer.
+    Short titles are skipped because they also occur inside other words
+    (for example 기초연금 in 기초연금수급자).
+    """
+    attached = {h.rank for h in selected}
+    others = any(
+        len(h.title) >= min_title and h.title in text
+        for h in hits
+        if h.rank not in attached
+    )
+    return others and not any(h.title in text for h in selected)
+
+
 def answer(db, payload):
     vector = rag_embedding.embed_query(payload.message)
     found = retrieve(db, vector, payload.region, payload.district)
@@ -172,25 +189,21 @@ def answer(db, payload):
             # The model read the sources and found none that answers the question;
             # showing them as "related official sources" would mislead.
             return result(found, NO_EVIDENCE_ANSWER, status="no_evidence", selected=[])
-        # Every number the reader sees must open a retrieved source. The separate
-        # citations list only has to confirm the answer is grounded; numbers listed
-        # there but not shown in the text are not attached.
+        # Every number the reader sees must be one the model listed and must open a
+        # retrieved source; listed numbers the text never shows are not attached.
         # Never render a model URL; all links come from validated DB metadata.
-        if (
-            generated.citations
-            and shown
-            and shown <= {h.rank for h in found.hits}
-            and not has_url
-        ):
-            selected = [h for h in found.hits if h.rank in shown]
+        listed = set(generated.citations)
+        selected = [h for h in found.hits if h.rank in shown]
+        if has_url:
+            reason = "url"
+        elif not shown or not shown <= listed or len(selected) != len(shown):
+            reason = f"citations shown={sorted(shown)} listed={sorted(listed)} hits={len(found.hits)}"
+        elif misattributed(generated.answer, found.hits, selected):
+            reason = f"misattributed shown={sorted(shown)}"
+        else:
             return result(
                 found, generated.answer, status="generated", selected=selected
             )
-        reason = (
-            "url"
-            if has_url
-            else f"citations shown={sorted(shown)} listed={sorted(generated.citations)} hits={len(found.hits)}"
-        )
     # Reason codes only: no question, answer or source text in logs.
     logger.warning("Welfare answer fell back to references reason=%s", reason)
     return result(

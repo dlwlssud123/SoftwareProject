@@ -159,7 +159,9 @@ def test_real_request_contract_uses_fixed_host_json_and_no_redirect_policy(
         ('{"answer":"hello"}\n추가 설명', "stop"),
         ('{"answer":"hello"}\n\n{"answer":"hello"', "stop"),
         ('생각 중\n{"answer":"hello"}\n추가 설명', "stop"),
-        ('Answer: {"answer":"hello"}', "stop"),
+        ('생각 {"answer":"a"},{"citations":[1]}', "stop"),
+        ('{"answer":"a"},{"answer":"b"}', "stop"),
+        ('{"answer":"a"},[1]', "stop"),
         ('생각 중\n{"answer":"hello"', "stop"),
     ],
 )
@@ -282,26 +284,43 @@ def test_identical_repeated_answer_is_one_answer(configured, monkeypatch, separa
     assert result.citations == [1] and result.answer.startswith("자료에 따르면")
 
 
-# 2026-12-02 server: after using its whole reasoning budget the model kept thinking
-# in the answer field and wrote the welfare JSON last (2 of 21 calls).
-LEAKED_REASONING = [
-    (
+# Shapes the welfare model returned on the 2026-12-02 server runs (texts shortened).
+KNEE = "본인부담 검사·진료·수술비 중 120만원 한도로 실비 지원됩니다. [1]"
+BARBER = "대구광역시 남구 경로우대사업으로 할인된 가격으로 이용할 수 있습니다 [1]"
+HEATING = "저소득층 등에게는 지역난방 열요금이 지원됩니다. [1]"
+CATARACT = "만 60세 이상 수급권자 등에게 백내장 수술비 지원이 제공됩니다. [1]"
+PENSION = "65세 이상 차상위계층에 속한 경우 월 8만원을 받을 수 있습니다. [1]"
+MODEL_SHAPES = [
+    (  # reasoning leaked into the answer field after the budget, JSON last
         ' says "수술비 지원 범위 : 본인부담금에 해당하는 검사비, 진료비 및 수술비를 120만원 한도로 실비 지원합니다." '
-        'So answer: "본인부담 검사·진료·수술비 중 120만원 한도로 실비 지원됩니다." That\'s short.\n\n'
-        "Add [1] after. Ensure no extra punctuation beyond needed.\n\nThus final JSON.\n\n"
-        '{"answer":"본인부담 검사·진료·수술비 중 120만원 한도로 실비 지원됩니다. [1]","citations":[1]}'
+        "That's short.\n\nAdd [1] after.\n\nThus final JSON.\n\n"
+        f'{{"answer":"{KNEE}","citations":[1]}}',
+        KNEE,
     ),
-    (
-        '"대구광역시 남구 경로우대사업으로 할인된 가격으로 이용할 수 있습니다 [1]" Need to follow format: '
-        '{"answer":"... [1] ...","citations":[1]} Ensure answer includes [1] and citations list only [1].\n\n'
-        '{"answer":"대구광역시 남구 경로우대사업으로 할인된 가격으로 이용할 수 있습니다 [1]","citations":[1]}'
+    (  # a template draft inside the reasoning, the real answer last
+        f'"{BARBER}" Need to follow format: {{"answer":"... [1] ...","citations":[1]}} '
+        f'Ensure answer includes [1].\n\n{{"answer":"{BARBER}","citations":[1]}}',
+        BARBER,
+    ),
+    (  # one object split in two parts
+        f'{{"answer":"{HEATING}"}},{{"citations":[1]}}',
+        HEATING,
+    ),
+    (  # split parts, then the whole object again
+        f'{{"answer":"{CATARACT}"}},{{"citations":[1]}}\n\n'
+        f'{{"answer":"{CATARACT}","citations":[1]}}',
+        CATARACT,
+    ),
+    (  # the answer as plain text, then the JSON on the same line
+        f'{PENSION} {{"answer":"{PENSION}","citations":[1]}}',
+        PENSION,
     ),
 ]
 
 
-@pytest.mark.parametrize("content", LEAKED_REASONING)
-def test_reasoning_prose_before_final_json_keeps_only_the_final_answer(
-    configured, monkeypatch, content
+@pytest.mark.parametrize("content,answer", MODEL_SHAPES)
+def test_server_seen_output_shapes_keep_the_final_answer(
+    configured, monkeypatch, content, answer
 ):
     monkeypatch.setattr(
         nvidia_ai,
@@ -309,8 +328,7 @@ def test_reasoning_prose_before_final_json_keeps_only_the_final_answer(
         lambda *_: Mock(open=Mock(return_value=reply(content))),
     )
     result = nvidia_ai.welfare_chat("수술비", "[1] 수술비 지원")
-    final = json.loads(content[content.rindex("\n{") + 1 :])
-    assert result.answer == final["answer"] and result.citations == [1]
+    assert result.answer == answer and result.citations == [1]
 
 
 def test_welfare_model_may_report_no_matching_source(configured, monkeypatch):

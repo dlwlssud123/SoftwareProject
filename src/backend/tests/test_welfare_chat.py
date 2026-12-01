@@ -238,7 +238,7 @@ def test_shown_numbers_decide_attached_sources(rag_db, caplog):
     # Grouped numbers count; a listed number that is not shown is not attached.
     for answer, citations, numbers in (
         ("두 자료에 따르면 지원해요 [1, 2]", [1, 2], [1, 2]),
-        ("지원해요 [1][2]", [2], [1, 2]),
+        ("지원해요 [1][2]", [1, 2], [1, 2]),
         ("지원해요 [1]", [1, 2], [1]),
     ):
         generated.return_value = WelfareGroundedAnswer(
@@ -247,11 +247,46 @@ def test_shown_numbers_decide_attached_sources(rag_db, caplog):
         result = ask(client, headers)
         assert result["answer_status"] == "generated", answer
         assert [s["number"] for s in result["sources"]] == numbers
-    generated.return_value = WelfareGroundedAnswer(answer="안내 [1] [9]", citations=[1])
+    # A shown number must exist and must also be one the model listed.
+    for answer, citations, reason in (
+        ("안내 [1] [9]", [1], "shown=[1, 9] listed=[1] hits=2"),
+        ("안내 [1][2]", [2], "shown=[1, 2] listed=[2] hits=2"),
+    ):
+        generated.return_value = WelfareGroundedAnswer(
+            answer=answer, citations=citations
+        )
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+            result = ask(client, headers)
+        assert result["answer_status"] == "references_only"
+        assert "reason=citations " + reason in caplog.text
+
+
+def test_answer_naming_another_retrieved_program_is_not_attributed(rag_db, caplog):
+    # 2026-12-02 server: the text described program [3] while citing [1].
+    client, _, _, generated = rag_db
+    _, headers = guest(client)
+    generated.return_value = WelfareGroundedAnswer(
+        answer="안내 [1] [2]", citations=[1, 2]
+    )
+    titles = {s["number"]: s["title"] for s in ask(client, headers)["sources"]}
+    assert len(titles[2]) >= 6
+    generated.return_value = WelfareGroundedAnswer(
+        answer=f"{titles[2]}에서 도와줘요 [1]", citations=[1]
+    )
     with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
         result = ask(client, headers)
     assert result["answer_status"] == "references_only"
-    assert "reason=citations shown=[1, 9] listed=[1] hits=2" in caplog.text
+    assert "reason=misattributed shown=[1]" in caplog.text
+    # Naming the attached program too, or citing the named one, is fine.
+    for answer, citations in (
+        (f"{titles[1]}와 {titles[2]}가 있어요 [1]", [1]),
+        (f"{titles[2]}에서 도와줘요 [2]", [2]),
+    ):
+        generated.return_value = WelfareGroundedAnswer(
+            answer=answer, citations=citations
+        )
+        assert ask(client, headers)["answer_status"] == "generated", answer
 
 
 def test_model_finding_no_matching_source_returns_no_evidence(rag_db):
