@@ -315,6 +315,15 @@ MODEL_SHAPES = [
         f'{PENSION} {{"answer":"{PENSION}","citations":[1]}}',
         PENSION,
     ),
+    (  # split parts on separate lines, no comma
+        f'{{"answer":"{CATARACT}"}} \n{{"citations":[1]}}',
+        CATARACT,
+    ),
+    (  # the whole object again inside a ```json fence
+        f'{{"answer":"{HEATING}","citations":[1]}}\n```json\n'
+        f'{{"answer":"{HEATING}","citations":[1]}}\n```',
+        HEATING,
+    ),
 ]
 
 

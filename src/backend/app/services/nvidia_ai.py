@@ -5,6 +5,7 @@ import binascii
 import io
 import json
 import logging
+import re
 import warnings
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener
@@ -88,30 +89,34 @@ def sanitize_photo(encoded):
         ) from None
 
 
-def _single_json(text):
-    """Parse one JSON value, also when the model repeats the identical value.
+# Between the pieces of one answer: whitespace, commas and Markdown code fences only.
+_JSON_FILLER = re.compile(r"(?:\s|,|```(?:json)?)*")
 
-    The reasoning model sometimes writes its whole JSON answer twice (seen on every
-    welfare answer on 2026-12-01). An exact repeat carries the same answer. It also
-    split one object into comma-joined parts, {"answer":...},{"citations":[1]}
-    (3 of 36 welfare calls on 2026-12-02); parts with distinct keys form one object.
-    Any other text after the first value is still rejected.
+
+def _single_json(text):
+    """Read one JSON answer that the model may have written in several pieces.
+
+    Seen on the server (2026-12-01/02): the whole answer written twice, again inside
+    a ```json fence, or one object split into parts such as {"answer":...},
+    {"citations":[1]} or the same parts on separate lines. Consecutive pieces
+    separated only by whitespace, commas or fences are read: an identical repeat
+    adds nothing and objects with distinct keys form one object. Any other text or
+    a different value with the same keys is still rejected.
     """
     decoder = json.JSONDecoder()
     value, end = decoder.raw_decode(text)
-    rest = text[end:].lstrip()
-    while isinstance(value, dict) and rest.startswith(","):
-        rest = rest[1:].lstrip()
-        part, end = decoder.raw_decode(rest)
-        if not isinstance(part, dict) or part.keys() & value.keys():
-            raise ValueError("Split JSON parts overlap")
-        value = {**value, **part}
-        rest = rest[end:].lstrip()
-    while rest:
-        repeated, end = decoder.raw_decode(rest)
-        if repeated != value:
-            raise ValueError("More than one different JSON value")
-        rest = rest[end:].lstrip()
+    position = _JSON_FILLER.match(text, end).end()
+    while position < len(text):
+        piece, end = decoder.raw_decode(text, position)
+        if piece != value:
+            if not (
+                isinstance(value, dict)
+                and isinstance(piece, dict)
+                and not piece.keys() & value.keys()
+            ):
+                raise ValueError("More than one different JSON value")
+            value = {**value, **piece}
+        position = _JSON_FILLER.match(text, end).end()
     return value
 
 
@@ -121,7 +126,8 @@ def _after_reasoning(text):
     After spending its whole reasoning budget the model sometimes keeps thinking in
     the answer field, or writes the answer as plain text, and puts the JSON last
     (3 of 57 welfare calls on 2026-12-02). Only when the text does not itself start
-    with JSON, the last JSON object that runs to the end of the text is kept.
+    with JSON, the last JSON object that runs to the end of the text (apart from
+    whitespace or a closing code fence) is kept.
     Anything else is returned unchanged so the normal parse still rejects it.
     """
     if text.startswith(("{", "[")):
@@ -134,7 +140,7 @@ def _after_reasoning(text):
         except ValueError:
             pass
         else:
-            if not text[end:].strip():
+            if _JSON_FILLER.match(text, end).end() == len(text):
                 return text[start:]
         start = text.rfind("{", 0, start)
     return text
