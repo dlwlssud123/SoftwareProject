@@ -5,9 +5,9 @@
 | 항목 | 값 |
 |---|---|
 | 입력 파일 | `data/raw/recipes/cookrcp01_all.json` |
-| 입력 sha256 | `c87a5f0df7a999cf…` |
-| 제공처·서비스 | Food Safety Korea · COOKRCP01 |
-| 수집 시각 | 2026-11-04T22:08:37+00:00 |
+| 입력 sha256 | `e316259408a35939…` |
+| 제공처·서비스 | 식품의약품안전처 식품안전나라 · COOKRCP01 |
+| 수집 시각 | 2026-11-27T16:16:52+00:00 |
 | 수집 모드 | - |
 | 레시피 수 (원본 전체) | 1156 (전체 1156건 중) |
 | 가공 결과 | `data/processed/recipes_validated_all.json` (gitignore, 명령으로 재생성) |
@@ -16,12 +16,12 @@
 
 | 판정 | 의미 | 건수 | 비율 |
 |---|---|---|---|
-| `ok` | 정상 | 902 | 78.0% |
-| `flagged` | 표시 후 사용 | 247 | 21.4% |
-| `hold` | 노출 보류 후보 | 7 | 0.6% |
+| `ok` | 정상 | 937 | 81.1% |
+| `flagged` | 표시 후 사용 | 206 | 17.8% |
+| `hold` | 노출 보류 후보 | 13 | 1.1% |
 
 - 조리 단계: 총 6717개. **중간 누락이 있는 레시피 2건, 누락 단계 4개**
-- 재료 항목: 총 12993개. 괄호 설명이 있는 항목 7205개(원문 그대로 보존)
+- 재료 항목: 총 13135개. 괄호 설명이 있는 항목 7213개(원문 그대로 보존)
 - 영양: 1인분 중량(`INFO_WGT`)이 있는 레시피 285건(24.7%). **원문 영양값 이상 의심 88건**(계산 열량과 2배 이상 차이)
 
 ## 2. 판정 기준
@@ -45,6 +45,7 @@
 | `step_text_without_image` | 참고 | 단계 문장은 있으나 이미지 없음 | 집계만 (원문 보존) |
 | `ingredients_none` | 오류(hold) | 재료 원문(RCP_PARTS_DTLS) 없음 | 원문 보완 전까지 앱 노출 보류, 보완 요청 |
 | `ingredients_unparsed` | 오류(hold) | 재료 항목을 하나도 분리하지 못함 | 원문 보완 전까지 앱 노출 보류, 보완 요청 |
+| `ingredients_other_dish` | 오류(hold) | 재료 목록이 조리 단계와 다른 요리의 것(공식 상세도 같음, `recipe_ingredient_mismatch.json`) — 재료·영양 계산 불가 | 원문 보완 전까지 앱 노출 보류, 보완 요청 |
 | `ingredient_unclosed_paren` | 경고(flagged) | 괄호가 닫히지 않음 | 노출하되 이상 표시, 보완 요청 목록 |
 | `ingredient_unmatched_close_paren` | 경고(flagged) | 여는 괄호 없이 닫는 괄호가 있음 | 노출하되 이상 표시, 보완 요청 목록 |
 | `ingredient_amount_missing` | 경고(flagged) | 분량 표기 없음 | 노출하되 이상 표시, 보완 요청 목록 |
@@ -52,6 +53,10 @@
 | `ingredient_qualitative_amount` | 참고 | 정성 분량(약간·적당량 등) | 집계만 (원문 보존) |
 | `ingredient_no_space_after_comma` | 참고 | 쉼표 뒤 공백 없음 | 집계만 (원문 보존) |
 | `ingredient_trailing_period` | 참고 | 재료 원문 끝 마침표 | 집계만 (원문 보존) |
+| `ingredient_section_mid_line` | 참고 | 쉼표·줄바꿈 없이 줄 중간에서 구획 시작(`… 9g [소스소개] 소스:…`) — 그 자리에서 나눔 | 집계만 (원문 보존) |
+| `ingredient_comma_missing` | 참고 | 재료 사이 쉼표 빠짐(`떡볶이떡 40g 고추장 8g`·`새우(4마리) 고추기름(1Ts)`) 또는 '+'로 이음(`요거트(2Ts) + 꿀(1Ts)`) — 분량 뒤에서 나눔 | 집계만 (원문 보존) |
+| `ingredient_section_amount` | 참고 | 구획 머리말에 분량(`- 육수(100g) : 조개(30g)`) — 구획으로 보고 분량은 머리말에 남김 | 집계만 (원문 보존) |
+| `ingredient_item_in_amount` | 경고(flagged) | 분량 글자 안에 다른 재료가 붙어 있음(`마늘(20g)m 적양배추(20g)`) — 붙은 재료가 계산에서 빠짐, 원문 확인 필요 | 노출하되 이상 표시, 보완 요청 목록 |
 | `ingredient_mixed_format` | 참고 | 한 레시피 안에 분량 표기 형식이 섞여 있음 | 집계만 (원문 보존) |
 
 ## 3. 조리 단계 누락
@@ -70,40 +75,25 @@
 | 38 | 표고버섯 청경채국 | `ingredient_amount_missing` | 1 | `표고버섯 기둥` |
 | 642 | 훈제오리가슴살크러스트 | `ingredient_unclosed_paren` | 3 | `후춧가루(0.5g` |
 | 276 | 맑은부대찌개 | `ingredient_unclosed_paren` | 7 | `소금(0.1g` |
-| 385 | 토마토스프파스타 | `ingredient_amount_missing` | 3 | `2가지색 파프리카 20g` |
-| 396 | 까르보나라뇨끼 | `ingredient_amount_missing` | 2 | `버터15g` |
-| 677 | 민어매운탕 | `ingredient_amount_missing` | 1 | `쇠고기 양지15g` |
-| 425 | 새콤한연어샐러드 | `ingredient_amount_missing` | 1 | `2가지색 미니파프리카 70g` |
+| 587 | 두부 카프리제 | `ingredients_other_dish` |  | `` |
+| 217 | 미역볶음밥 | `ingredients_other_dish` |  | `` |
 | 336 | 묵계밥 | `ingredient_amount_missing` | 1 | `도토리묵` |
 | 336 | 묵계밥 | `ingredient_amount_missing` | 1 | `올방개묵` |
-| 365 | 블루베리양갱 | `ingredient_amount_missing` | 1 | `물100g` |
 | 78 | 깻잎향을 입힌 관자 샐러드 | `ingredient_unit_missing` | 1 | `레시틴가루(0.5)` |
-| 314 | 김말이두부스테이크 | `ingredient_amount_missing` | 2 | `양파20g` |
-| 314 | 김말이두부스테이크 | `ingredient_amount_missing` | 2 | `표고버섯10g` |
-| 317 | 한입꼬치구이 | `ingredient_amount_missing` | 2 | `2가지색 미니파프리카 40g` |
-| 320 | 녹차귀리라떼 | `ingredient_amount_missing` | 1 | `우유150ml` |
-| 346 | 토마토제철나물 샐러드 | `ingredient_amount_missing` | 1 | `양파70g` |
-| 350 | 매생이찰범벅 | `ingredient_amount_missing` | 1 | `우유100g` |
+| 485 | 유자등갈비구이 | `ingredient_item_in_amount` | 2 | `마늘(20g)m 적양배추(20g)` |
 | 523 | 배추만두탕 | `ingredient_unclosed_paren` | 1 | `두부((30g), 부추(20g)` |
-| 428 | 장어조림 | `ingredient_amount_missing` | 1 | `청고추17g` |
-| 429 | 통삼겹스테이크 | `ingredient_unit_missing` | 3 | `곁들이채소2 : 2가지색 미니파프리카 30g` |
 | 431 | 미역전복죽 | `ingredient_unit_missing` | 1 | `다시마 사방 10x10cm` |
+| 588 | 두유 마 떡갈비 | `ingredients_other_dish` |  | `` |
 | 593 | 머쉬룸 닭스테이크 | `ingredient_amount_missing` | 1 | `미니` |
 | 691 | 호박잎다슬기된장국 | `ingredients_none` |  | `` |
 | 692 | 양배추두부찜과 양파케첩소스 | `ingredients_none` |  | `` |
+| 693 | 수박비빔국수와 수박고추장소스 | `ingredients_other_dish` |  | `` |
 | 701 | 시래기리조또 | `ingredient_amount_missing` | 1 | `포도씨유` |
 | 701 | 시래기리조또 | `ingredient_amount_missing` | 1 | `12g` |
 | 706 | 새우두부만두 | `ingredient_amount_missing` | 1 | `표고버섯` |
 | 706 | 새우두부만두 | `ingredient_amount_missing` | 1 | `8g` |
 | 455 | 마마무스프 | `ingredient_unclosed_paren` | 2 | `버터(10g` |
-| 724 | 연근배추홍시샐러드 | `ingredient_amount_missing` | 1 | `3배 식초 0.5g` |
-| 373 | 로제파스타 | `ingredient_amount_missing` | 2 | `함초소금2g` |
-| 381 | 연어스테이크 | `ingredient_amount_missing` | 1 | `호두10g` |
-| 382 | 웰빙꼬치 | `ingredient_amount_missing` | 2 | `2가지색 파프리카 100g` |
-| 3198 | 고구마 찰 빵 | `ingredient_amount_missing` | 2 | `양파30g` |
-| 3198 | 고구마 찰 빵 | `ingredient_amount_missing` | 2 | `기름5g` |
 | 3199 | 고구마 공갈빵 | `ingredient_unit_missing` | 2 | `(속재료) 고구마 3~4개` |
-| 3199 | 고구마 공갈빵 | `ingredient_amount_missing` | 2 | `우유20g` |
 | 3237 | 리코타치즈 카프레제 | `ingredient_unit_missing` | 1 | `우유(370㎖)` |
 | 3239 | 연두부 토마토 | `ingredient_unit_missing` | 1 | `방울토마토(6~7개=50g)` |
 | 3261 | 들깨삼겹살과 참외쌈장 | `ingredient_unit_missing` | 1 | `들깻가루(3Ts)` |
@@ -127,8 +117,23 @@
 | 3264 | 돼지고기 포두부 파스타 | `ingredient_unit_missing` | 1 | `올리브유(10Ts)` |
 | 3264 | 돼지고기 포두부 파스타 | `ingredient_unit_missing` | 1 | `고춧가루(1Ts)` |
 | 3296 | 단호박 양파잼 샌드위치 | `ingredient_unit_missing` | 1 | `꿀(2Ts)` |
+| 3296 | 단호박 양파잼 샌드위치 | `ingredient_unit_missing` | 1 | `소금(0.3Ts)` |
+| 3201 | 시금치크림치즈 빵 | `ingredient_unit_missing` | 1 | `말린 방울토마토 4~5개` |
+| 3293 | 토마토소스 애호박냉파스타 | `ingredient_unit_missing` | 1 | `레몬즙(1Ts)` |
+| 3293 | 토마토소스 애호박냉파스타 | `ingredient_unit_missing` | 1 | `올리브유(5Ts)` |
+| 3293 | 토마토소스 애호박냉파스타 | `ingredient_unit_missing` | 1 | `소금(0.4Ts)` |
+| 3293 | 토마토소스 애호박냉파스타 | `ingredient_unit_missing` | 1 | `페페론치노(0.3Ts)` |
+| 3293 | 토마토소스 애호박냉파스타 | `ingredient_unit_missing` | 1 | `저염 간장(0.5Ts)` |
+| 3293 | 토마토소스 애호박냉파스타 | `ingredient_unit_missing` | 1 | `식초(2Ts)` |
+| 3293 | 토마토소스 애호박냉파스타 | `ingredient_unit_missing` | 1 | `꿀(1Ts)` |
+| 3299 | 새우채소 김치롤 | `ingredient_unit_missing` | 1 | `크래미(2줄)` |
+| 3299 | 새우채소 김치롤 | `ingredient_unit_missing` | 1 | `식용유(0.3ts)` |
+| 3241 | 참나물무말이 물김치 | `ingredient_unit_missing` | 1 | `물(20㎖)` |
+| 3215 | 곤약 가스 | `ingredient_unit_missing` | 1 | `채소 육수(100㎖)` |
+| 3215 | 곤약 가스 | `ingredient_unit_missing` | 1 | `식용유(5㎖)` |
+| 3260 | 두부크림 관자뇨키 | `ingredient_unit_missing` | 1 | `다진 마늘(0.7Ts)` |
 
-외 503건은 가공 결과 JSON의 레시피별 `issues`에 있습니다.
+외 470건은 가공 결과 JSON의 레시피별 `issues`에 있습니다.
 
 ## 5. 점검 항목별 집계
 
@@ -143,27 +148,33 @@
 | `step_trailing_marker` | 참고 | 문장 끝 이미지 표식 문자(a/b/c 등) | 6 | 17 |
 | `ingredients_none` | 오류(hold) | 재료 원문(RCP_PARTS_DTLS) 없음 | 3 | 3 |
 | `ingredients_unparsed` | 오류(hold) | 재료 항목을 하나도 분리하지 못함 | 1 | 1 |
+| `ingredients_other_dish` | 오류(hold) | 재료 목록이 조리 단계와 다른 요리의 것(공식 상세도 같음, `recipe_ingredient_mismatch.json`) — 재료·영양 계산 불가 | 6 | 6 |
 | `ingredient_unclosed_paren` | 경고(flagged) | 괄호가 닫히지 않음 | 5 | 5 |
-| `ingredient_amount_missing` | 경고(flagged) | 분량 표기 없음 | 73 | 89 |
-| `ingredient_unit_missing` | 경고(flagged) | 숫자 분량에 단위가 없음 | 94 | 465 |
-| `ingredient_qualitative_amount` | 참고 | 정성 분량(약간·적당량 등) | 126 | 201 |
+| `ingredient_amount_missing` | 경고(flagged) | 분량 표기 없음 | 25 | 34 |
+| `ingredient_unit_missing` | 경고(flagged) | 숫자 분량에 단위가 없음 | 93 | 480 |
+| `ingredient_qualitative_amount` | 참고 | 정성 분량(약간·적당량 등) | 126 | 202 |
 | `ingredient_no_space_after_comma` | 참고 | 쉼표 뒤 공백 없음 | 36 | 44 |
 | `ingredient_trailing_period` | 참고 | 재료 원문 끝 마침표 | 2 | 2 |
+| `ingredient_section_mid_line` | 참고 | 쉼표·줄바꿈 없이 줄 중간에서 구획 시작(`… 9g [소스소개] 소스:…`) — 그 자리에서 나눔 | 118 | 133 |
+| `ingredient_comma_missing` | 참고 | 재료 사이 쉼표 빠짐(`떡볶이떡 40g 고추장 8g`·`새우(4마리) 고추기름(1Ts)`) 또는 '+'로 이음(`요거트(2Ts) + 꿀(1Ts)`) — 분량 뒤에서 나눔 | 22 | 26 |
+| `ingredient_section_amount` | 참고 | 구획 머리말에 분량(`- 육수(100g) : 조개(30g)`) — 구획으로 보고 분량은 머리말에 남김 | 1 | 1 |
+| `ingredient_item_in_amount` | 경고(flagged) | 분량 글자 안에 다른 재료가 붙어 있음(`마늘(20g)m 적양배추(20g)`) — 붙은 재료가 계산에서 빠짐, 원문 확인 필요 | 1 | 1 |
 | `ingredient_mixed_format` | 참고 | 한 레시피 안에 분량 표기 형식이 섞여 있음 | 4 | 4 |
 
 ## 6. 재료 표기 형식 분포
 
 | 분량 표기 형식 | 항목 수 | 비율 |
 |---|---|---|
-| 괄호 안 분량 `돼지고기(50g)` | 6683 | 51.4% |
-| 이름 뒤 분량 `연두부 75g(3/4모)` | 6049 | 46.6% |
-| 정성 분량 `참깨 약간` | 172 | 1.3% |
-| 분량 없음 | 89 | 0.7% |
+| 괄호 안 분량 `돼지고기(50g)` | 6694 | 51.0% |
+| 이름 뒤 분량 `연두부 75g(3/4모)` | 6234 | 47.5% |
+| 정성 분량 `참깨 약간` | 173 | 1.3% |
+| 분량 없음 | 34 | 0.3% |
 
 | 섹션 표기 방식 | 섹션 수 |
 |---|---|
-| 콜론 `●양념장 : …` | 436 |
-| 콜론 없는 머리말 `재료 닭가슴살(60g)…` | 181 |
+| 콜론 `●양념장 : …` | 558 |
+| 콜론 없는 머리말 `재료 닭가슴살(60g)…` | 175 |
+| 대괄호 `[주재료] 감자(100g)…` | 138 |
 | 제목만 있는 줄 `고명` | 44 |
 
 표기 참고 항목(내용 문제는 아님):
@@ -172,50 +183,66 @@
 |---|---|---|---|
 | 161 | 유자 대구조림 | `ingredient_no_space_after_comma` | `g(1/10개),청파프리카 1` |
 | 645 | 겨자소스로 구운 산마샐러드 | `ingredient_trailing_period` | `겨자가루(10g).` |
+| 677 | 민어매운탕 | `ingredient_section_mid_line` | `00g, 소금 0.5g - 양념장 : 간 홍고추 1` |
+| 339 | 달콤스테이크 | `ingredient_comma_missing` | `레드와인 200cc. 망고 50g` |
 | 446 | 버섯만두찜 | `ingredient_no_space_after_comma` | ` 물 (40g),식용유(3g)` |
 | 453 | 떡완자조림 | `ingredient_no_space_after_comma` | `쇠고기(70g),다진 돼지고기` |
 | 357 | 삼합잡채 | `ingredient_no_space_after_comma` | `바지락살 25g,, 소고기 2` |
 | 358 | 고등어카레탕수 | `ingredient_no_space_after_comma` | ` 애호박 25g,, 방울토마토` |
 | 473 | 채소어묵 | `ingredient_no_space_after_comma` | ` 양파(20g),당근(20g)` |
 | 481 | 함박스테이크 | `ingredient_no_space_after_comma` | ` 와인(15g),저염간장(5g` |
+| 268 | 토마토돼지고기해장국 | `ingredient_comma_missing` | `다시마(3g) 대파(10g)` |
+| 125 | 무 현미밥 | `ingredient_comma_missing` | `표고버섯 30g(2개) 근대 10g` |
+| 313 | 검은깨라면크로켓 | `ingredient_comma_missing` | `방울토마토(20g) 소스 통계피(20g)` |
+| 317 | 한입꼬치구이 | `ingredient_comma_missing` | `로즈마리 1g. 마늘기름 15g` |
 | 491 | 황태볶음면 | `ingredient_no_space_after_comma` | `양파(20g),마늘(10g)` |
+| 732 | 오징어채소말이와 치킨양념소스 | `ingredient_section_mid_line` | `, 노랑파프리카 20g - 치킨양념소스 : 토마토케` |
+| 739 | 꼬막떡꼬치구이 | `ingredient_comma_missing` | `떡볶이떡 40g 고추장 8g` |
+| 740 | 물파래콩전 | `ingredient_comma_missing` | `물 120g 간장 2g` |
 | 520 | 인삼닭살찜 | `ingredient_no_space_after_comma` | `이버섯(30g),치킨육수(10` |
-| 689 | 전복영양밥과 부추양념장 | `ingredient_no_space_after_comma` | ` 건다시마 5g,물 400g ` |
+| 678 | 가지나물냉국 | `ingredient_section_mid_line` | `.25g, 국간장 3g - 국물 : 다시마국물 10` |
+| 679 | 수삼매운닭찜 | `ingredient_section_mid_line` | `0g, 다진 마늘 4g - 양념 : 간장 10g, ` |
+| 680 | 수박즙돼지목심구이 | `ingredient_section_mid_line` | `2g, 후추 0.25g - 소스 : 수박 15g, ` |
+| 681 | 별미병어조림 | `ingredient_section_mid_line` | ` 2.5g, 대파 5g - 양념장 : 된장 2g, ` |
+| 682 | 비름나물겉절이 | `ingredient_section_mid_line` | `100g, 소금 3g) - 양념장 : 까나리액젓 1` |
+| 684 | 냉머위들깨나물 | `ingredient_section_mid_line` | `파 5g, 물 100g - 양념 : 거피들깨가루 6` |
+| 689 | 전복영양밥과 부추양념장 | `ingredient_section_mid_line` | `시마 5g,물 400g - 부추양념장 : 다시마국물` |
+| 689 | 전복영양밥과 부추양념장 | `ingredient_no_space_after_comma` | ` 건다시마 5g,물 400g` |
+| 690 | 근대쌈밥과 멸치견과류쌈장 | `ingredient_section_mid_line` | `, 건다시마 2.5g, - 멸치견과류쌈장 : 다시마` |
+| 432 | 불고기미니볼 | `ingredient_comma_missing` | `다진양파 15g 빵가루 30g` |
 | 545 | 전복죽 | `ingredient_no_space_after_comma` | `새우살(20g),양송이(20g` |
+| 548 | 소고기채소불고기 | `ingredient_comma_missing` | `정종(5g) 양배추(10g)` |
+| 548 | 소고기채소불고기 | `ingredient_comma_missing` | `표고버섯(10g) 당근(10g)` |
+| 548 | 소고기채소불고기 | `ingredient_comma_missing` | `참기름(2g) 다진마늘(5g)` |
 | 695 | 애호박장떡말이밥 | `ingredient_no_space_after_comma` | `현미유 1.5g,흑임자 1g,` |
 | 462 | 떡갈비콩나물밥 | `ingredient_no_space_after_comma` | `나물(100g),표고버섯(20` |
+| 708 | 마감자전 | `ingredient_section_mid_line` | `파 5g, 현미유 5g 간장양념장 : 간장 3g, ` |
+| 709 | 배추토란국 | `ingredient_comma_missing` | `대파 2.5g 다진 마늘 1.25g` |
+| 711 | 갈치고추장구이 | `ingredient_section_mid_line` | ` 50g, 현미유 4g 고추장양념 : 고추장 5g,` |
+| 717 | 주꾸미돌나물무침 | `ingredient_comma_missing` | `양파 5g 고추장 9g` |
+| 723 | 참나물돼지고기샐러드 | `ingredient_comma_missing` | `후춧가루 0.5g 양파 10g` |
+| 724 | 연근배추홍시샐러드 | `ingredient_section_mid_line` | `유 5g, 물 100g 홍시드레싱 : 홍시 30g,` |
 | 381 | 연어스테이크 | `ingredient_no_space_after_comma` | `이트와인 15g,, 생크림 5` |
 | 3200 | 검은콩 크림빵 | `ingredient_no_space_after_comma` | ` 올리브유 4g,호두 50g,` |
 | 3200 | 검은콩 크림빵 | `ingredient_no_space_after_comma` | `은콩 300g ,우유 200g` |
 | 3200 | 검은콩 크림빵 | `ingredient_no_space_after_comma` | `50g(1개) ,소금 3g` |
 | 3081 | 매실입은가지닭볶음탕 | `ingredient_no_space_after_comma` | `5g, 파 5g,, 마늘2g,` |
+| 3691 | 초코치즈크림케이크 | `ingredient_section_mid_line` | ` 56g, 소금 1g, 초코크림 > 아몬드가루 85` |
 | 3579 | 배추겉절이 | `ingredient_no_space_after_comma` | `, 쪽파(5g),통깨(2g),` |
 | 3579 | 배추겉절이 | `ingredient_no_space_after_comma` | ` 양파(30g),생강(1g),` |
 | 3202 | 자색고구마 버터크림 빵 | `ingredient_no_space_after_comma` | `50g(1개) ,버터120g,` |
 | 3765 | 청국장 또옥국수 | `ingredient_no_space_after_comma` | `진 마늘 10g,소면 100g` |
+| 3265 | 카레삼겹살 파니니 | `ingredient_comma_missing` | `플레인 요거트(2Ts) + 꿀(1Ts)` |
 | 3166 | 오미자저염나박김치 | `ingredient_no_space_after_comma` | `실파 1g, 청,홍고추 1g,` |
+| 849 | 닭고기 바비큐 | `ingredient_section_mid_line` | `g, 양송이버섯 9g [소스소개] 소스:양파다진것 ` |
+| 851 | 닭고기 편육 | `ingredient_section_mid_line` | `닭고기가슴살 100g [소스소개] 밑간양념:요구르트` |
+| 852 | 돼지고기 찹쌀부침 | `ingredient_section_mid_line` | `젖은 찹쌀가루 50g [소스소개] 밑간양념:간장 1` |
+| 852 | 돼지고기 찹쌀부침 | `ingredient_section_mid_line` | ` 1.5g, 대파 3g 저나트륨된장소스:된장 1g,` |
+| 853 | 등심 배구이 | `ingredient_section_mid_line` | `g, 식용유 0.5g [소스소개] 고기재움장:포도주` |
+| 857 | 쇠고기 감자찜 | `ingredient_section_mid_line` | `0g, 녹말가루 3g [소스소개] 쇠고기양념:파다진` |
 | 859 | 양송이버섯과 포도주스를 가미한 등심구이 | `ingredient_no_space_after_comma` | ` 오레가노 2g,마늘가루 0.` |
-| 3069 | 새우살토마토스튜 | `ingredient_no_space_after_comma` | `g, 케찹 5g,10g, 후추` |
-| 867 | 돼지고기 수육 부추부침 | `ingredient_no_space_after_comma` | `영양부추 10g,양파 2.5g` |
-| 3679 | 콩가루 쑥 다쿠아즈 | `ingredient_no_space_after_comma` | ` 밀가루 15g,슈가파우더 4` |
-| 915 | 멜론스프 | `ingredient_no_space_after_comma` | `재료선택] 멜론,자두,생크림,` |
-| 915 | 멜론스프 | `ingredient_no_space_after_comma` | `택] 멜론,자두,생크림,민트` |
-| 915 | 멜론스프 | `ingredient_no_space_after_comma` | `론,자두,생크림,민트` |
-| 916 | 미니버거 | `ingredient_no_space_after_comma` | `첩 1g, 미니,버거빵 12g` |
-| 926 | 에멘탈 치즈 퐁듀 | `ingredient_no_space_after_comma` | ` 닭육수 30g,물전분 2g,` |
-| 3077 | 된장숙성저수분수육 | `ingredient_no_space_after_comma` | `, 대파 20g,저염된장 4g` |
-| 3681 | 코코넛 수플레 치즈케이크 | `ingredient_no_space_after_comma` | `걀노른자 70g,박력 밀가루 ` |
-| 952 | 복숭아 화채 | `ingredient_trailing_period` | `잣 1g 설탕시럼 설탕과 물을 동량으로 하여 중불에서 서서히 녹인다. 기호에 맞게 만든다.` |
-| 786 | 라비올리 토마토소스 | `ingredient_no_space_after_comma` | `즈마리 2.5g,물필요량,설탕` |
-| 786 | 라비올리 토마토소스 | `ingredient_no_space_after_comma` | `.5g,물필요량,설탕 2g,마` |
-| 786 | 라비올리 토마토소스 | `ingredient_no_space_after_comma` | `요량,설탕 2g,마늘다진것 2` |
-| 791 | 쌈밥 | `ingredient_no_space_after_comma` | ` 식초 0.5g,설탕 0.5g` |
-| 791 | 쌈밥 | `ingredient_no_space_after_comma` | `,설탕 0.5g,사이다 0.5` |
-| 812 | 단호박 두부찜 | `ingredient_no_space_after_comma` | `, 두부 14g,마늘 1.4g` |
-| 822 | 얼갈이 무침 | `ingredient_no_space_after_comma` | `, 홍고추 5g,물 15g` |
-| 826 | 참기름 드레싱의 즉석 샐러드 | `ingredient_no_space_after_comma` | `과류 : 아몬드,호두 2g [` |
-| 843 | 녹차 파나코타 | `ingredient_no_space_after_comma` | `통조림단팥장식용,민트장식용` |
-| 3197 | 삼각김밥 빵 | `ingredient_no_space_after_comma` | `, 고춧가루5g,모짜렐라 치즈` |
+
+외 145건은 가공 결과 JSON에 있습니다.
 
 ## 7. 원천 필드 누락
 
@@ -325,7 +352,7 @@ COOKRCP01 명세의 출력 필드별 빈 값입니다(조리 단계 칸은 3절)
 - 원천에 알레르기 칸이 없어 재료명으로 추정합니다. 기준: 식품 등의 표시·광고에 관한 법률 시행규칙 별표 2 알레르기 유발물질 표시 대상 (19종) (확인일 2026-11-05). 규칙: `src/data/agetech_data/resources/allergen_rules.json`
 - `direct`는 재료 자체(두부→대두), `usually`는 보통 원료로 들어가는 가공식품(간장→대두·밀)입니다. 가공식품은 제품마다 달라 원재료 표시를 확인해야 합니다.
 - 재료명으로 판별할 수 없는 물질(첨가물): 아황산류 — 레코드 `not_determinable`에 표시합니다.
-- 하나 이상 추정된 레시피 1044건(90.3%). 재료명이 잘렸을 수 있는(괄호 미닫힘 등) 레시피 9건은 `complete: false`입니다.
+- 하나 이상 추정된 레시피 1044건(90.3%). 재료명이 잘렸을 수 있는(괄호 미닫힘 등) 레시피 10건은 `complete: false`입니다.
 
 | 물질 | 추정 레시피 | 그중 재료 자체(direct) | 가공식품만(usually) |
 |---|---|---|---|
@@ -348,7 +375,7 @@ COOKRCP01 명세의 출력 필드별 빈 값입니다(조리 단계 칸은 3절)
 | 조개류(굴·전복·홍합 포함) | 88 | 75 | 13 |
 | 잣 | 38 | 38 | 0 |
 
-정할 수 없는 재료(`needs_check`, 69건 레시피): `육수` 28, `떡볶이떡` 13, `고기` 6, `콩` 5, `소라` 5, `우렁` 3, `해물` 3, `골뱅이` 3, `갈비` 1, `다슬기` 1, `안심` 1, `식물성생크림` 1, `크림` 1, `등심` 1. 소·돼지를 알 수 없는 '갈비'·'육수' 같은 재료로, 확정하지 않고 후보 물질과 함께 둡니다.
+정할 수 없는 재료(`needs_check`, 69건 레시피): `육수` 27, `떡볶이떡` 14, `고기` 6, `콩` 5, `소라` 5, `우렁` 3, `해물` 3, `골뱅이` 3, `갈비` 1, `다슬기` 1, `안심` 1, `식물성생크림` 1, `크림` 1, `등심` 1. 소·돼지를 알 수 없는 '갈비'·'육수' 같은 재료로, 확정하지 않고 후보 물질과 함께 둡니다.
 
 앱 현재 규칙(`recommendations.dart`, 재료 원문 전체에서 단어 포함 여부)과 비교한 결과입니다. 앱 선택지 6종만 비교합니다.
 

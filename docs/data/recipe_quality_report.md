@@ -45,6 +45,7 @@
 | `step_text_without_image` | 참고 | 단계 문장은 있으나 이미지 없음 | 집계만 (원문 보존) |
 | `ingredients_none` | 오류(hold) | 재료 원문(RCP_PARTS_DTLS) 없음 | 원문 보완 전까지 앱 노출 보류, 보완 요청 |
 | `ingredients_unparsed` | 오류(hold) | 재료 항목을 하나도 분리하지 못함 | 원문 보완 전까지 앱 노출 보류, 보완 요청 |
+| `ingredients_other_dish` | 오류(hold) | 재료 목록이 조리 단계와 다른 요리의 것(공식 상세도 같음, `recipe_ingredient_mismatch.json`) — 재료·영양 계산 불가 | 원문 보완 전까지 앱 노출 보류, 보완 요청 |
 | `ingredient_unclosed_paren` | 경고(flagged) | 괄호가 닫히지 않음 | 노출하되 이상 표시, 보완 요청 목록 |
 | `ingredient_unmatched_close_paren` | 경고(flagged) | 여는 괄호 없이 닫는 괄호가 있음 | 노출하되 이상 표시, 보완 요청 목록 |
 | `ingredient_amount_missing` | 경고(flagged) | 분량 표기 없음 | 노출하되 이상 표시, 보완 요청 목록 |

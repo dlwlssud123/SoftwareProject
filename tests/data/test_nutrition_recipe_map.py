@@ -164,3 +164,33 @@ def test_recipe_item_overrides_match_the_collected_source():
             lines[key] = lines.get(key, 0) + 1
     overrides = load_item_overrides()
     assert overrides and all(lines.get(key) == 1 for key in overrides), [k for k in overrides if lines.get(k) != 1]
+
+
+def test_part_of_a_separately_made_batch_is_scaled_and_its_usage_line_not_counted_twice(sample_foods, monkeypatch):
+    from agetech_data.nutrition import build
+
+    parts = "[주재료] 양파 50g, 양념 15g\n[양념(100g분량)] 감자 100g"
+    plain = recipe_map_rows([_db_recipe(_recipe("7", parts))], sample_foods, ())[0]
+    overrides = {
+        ("7", "주재료", "양념 15g"): {"action": "counted_in_parts", "reason": "양념 구획 재료로 계산"},
+        ("7", "양념(100g분량)", "감자 100g"): {"action": "batch_share", "ratio": 0.15, "reason": "100g 중 15g"},
+    }
+    monkeypatch.setattr(build, "load_item_overrides", lambda: overrides)
+    [row] = recipe_map_rows([_db_recipe(_recipe("7", parts))], sample_foods, ())
+    onion, usage, potato = row["ingredients"]
+    assert usage["match"]["status"] == "excluded" and usage["match"]["rule"] == "recipe:counted_in_parts"
+    assert potato["grams"]["grams"] == 15.0 and "사용 비율 0.15" in potato["grams"]["basis"]
+    assert onion["contribution"] == plain["ingredients"][0]["contribution"]
+    assert plain["ingredients"][2]["grams"]["grams"] == 100.0 and row["content_sha256"] != plain["content_sha256"]
+
+
+def test_override_ratio_outside_zero_and_one_is_rejected(tmp_path):
+    import pytest
+
+    from agetech_data.nutrition.build import load_item_overrides
+
+    bad = tmp_path / "overrides.json"
+    bad.write_text(json.dumps({"items": [{"source_id": "1", "section": "", "raw_item": "감자 100g",
+                                          "action": "batch_share", "ratio": 1.5, "reason": "x"}]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="사용 비율"):
+        load_item_overrides.__wrapped__(bad)

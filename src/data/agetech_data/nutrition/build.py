@@ -336,7 +336,11 @@ def _join_fragments(ingredients: list) -> tuple[list, dict]:
 
 
 ITEM_OVERRIDES_FILE = Path(__file__).resolve().parents[1] / "resources" / "recipe_item_overrides.json"
-_OVERRIDE_ACTIONS = ("not_eaten", "edible_ratio")
+# not_eaten: 건져 내거나 버려 먹지 않음 → 0 / edible_ratio: 원문 g이 손질 전 무게 → × 가식부 비율
+# batch_share: 원문 g이 따로 만든 양념 등 전체 분량 기준인데 레시피는 그 일부만 씀 → × 사용 비율
+# counted_in_parts: 그 양념을 따로 만든 구획의 재료로 이미 계산함 → 0(이중 계산 방지)
+_OVERRIDE_ACTIONS = ("not_eaten", "edible_ratio", "batch_share", "counted_in_parts")
+_RATIO_ACTIONS = {"edible_ratio": "가식부", "batch_share": "사용 비율"}
 
 
 @lru_cache
@@ -349,25 +353,26 @@ def load_item_overrides(path: Path = ITEM_OVERRIDES_FILE) -> dict:
         key = (str(e["source_id"]), e.get("section") or "", e["raw_item"])
         if key in out or e["action"] not in _OVERRIDE_ACTIONS or not e.get("reason"):
             raise ValueError(f"잘못된 레시피 재료 예외: {key}")
-        if e["action"] == "edible_ratio" and not 0 < e["ratio"] < 1:
-            raise ValueError(f"가식부 비율은 0과 1 사이: {key}")
+        if e["action"] in _RATIO_ACTIONS and not 0 < e["ratio"] < 1:
+            raise ValueError(f"{_RATIO_ACTIONS[e['action']]} 비율은 0과 1 사이: {key}")
         out[key] = e
     return out
 
 
 def _apply_item_overrides(rows: list[list], recipe_id: str | None, overrides: dict) -> None:
-    """원문 줄이 예외표와 정확히 같을 때만 — 건져 내는 재료는 0, 손질 전 무게는 가식부 비율을 곱함."""
+    """원문 줄이 예외표와 정확히 같을 때만 — 먹지 않거나 이미 구획 재료로 계산한 줄은 0,
+    손질 전 무게·따로 만든 분량의 일부만 쓰는 줄은 비율을 곱함."""
     if recipe_id is None or not overrides:
         return
     for r in rows:
         e = overrides.get((str(recipe_id), _get(r[0], "section") or "", _get(r[0], "raw_item")))
         if not e:
             continue
-        if e["action"] == "not_eaten":
-            r[2] = MatchResult("excluded", rule="recipe:not_eaten", rationale=e["reason"])
+        if e["action"] in ("not_eaten", "counted_in_parts"):
+            r[2] = MatchResult("excluded", rule=f"recipe:{e['action']}", rationale=e["reason"])
         elif r[1].status in CONVERTED and r[1].grams:
             r[1] = GramAmount(round(r[1].grams * e["ratio"], 4), r[1].status,
-                              f"{r[1].basis} × 가식부 {e['ratio']:g} — {e['reason']}")
+                              f"{r[1].basis} × {_RATIO_ACTIONS[e['action']]} {e['ratio']:g} — {e['reason']}")
 
 
 # 분량과 상관없이 레시피끼리 비교하는 값 — 재료 목록이 몇 인분인지 원천에 거의 없어(1,156건 중 62건만 'N인분')
