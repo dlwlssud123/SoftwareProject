@@ -87,3 +87,34 @@ def test_v1_nutrition_blank_summary_remains_compatible(tmp_path):
     summary = build_result(inp, meta)["summary"]
     expected = ("INFO_WGT", "INFO_ENG", "INFO_CAR", "INFO_PRO", "INFO_FAT", "INFO_NA")
     assert summary["nutrition_blank"] == {key: summary["field_blank"][key] for key in expected}
+
+
+def test_ingredient_list_of_another_dish_is_held_only_while_the_source_text_is_the_same(monkeypatch):
+    from agetech_data.recipes import validate
+
+    row = _row("587", name="두부 카프리제", parts="소고기(100g), 돼지고기(100g)", MANUAL01="1. 토마토를 썬다")
+    table = {"587": {"source_id": "587", "parts_sha256": validate.parts_sha256(row),
+                     "official_url": "https://example.test/587", "reason": "목록이 다른 요리의 것"}}
+    monkeypatch.setattr(validate, "load_ingredient_mismatch", lambda: table)
+    held = check_recipe(row)
+    [issue] = [i for i in held.all_issues if i.code == "ingredients_other_dish"]
+    assert held.status == "hold" and issue.detail["official_url"] == "https://example.test/587"
+    # 원문 재료가 바뀌면(보완되면) 표는 더 이상 적용되지 않는다
+    fixed = dict(row, RCP_PARTS_DTLS="두부(100g), 토마토(100g)")
+    assert check_recipe(fixed).status == "ok"
+    # 다른 레시피 번호에는 적용되지 않는다
+    assert check_recipe(dict(row, RCP_SEQ="586")).status == "ok"
+
+
+def test_ingredient_mismatch_table_matches_the_collected_source():
+    import pytest
+
+    from agetech_data import paths
+    from agetech_data.recipes.validate import load_ingredient_mismatch, load_rows, parts_sha256
+
+    table = load_ingredient_mismatch()
+    assert table and all(e["official_document_sha256"] and e["verified_at"] for e in table.values())
+    if not paths.RECIPES_ALL_RAW.is_file():
+        pytest.skip("전체 레시피 수집본 없음(gitignore)")
+    rows = {str(r["RCP_SEQ"]): r for r in load_rows(paths.RECIPES_ALL_RAW)}
+    assert all(parts_sha256(rows[sid]) == e["parts_sha256"] for sid, e in table.items())

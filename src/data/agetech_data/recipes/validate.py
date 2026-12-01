@@ -19,6 +19,7 @@ import json
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -87,9 +88,35 @@ class RecipeCheck:
         }
 
 
+MISMATCH_FILE = Path(__file__).resolve().parents[1] / "resources" / "recipe_ingredient_mismatch.json"
+
+
+def parts_sha256(row: dict) -> str:
+    """재료 원문(RCP_PARTS_DTLS) 글자 그대로의 sha256 — 원문이 바뀌면 불일치 표가 더는 적용되지 않게."""
+    return hashlib.sha256(str(row.get("RCP_PARTS_DTLS") or "").encode("utf-8")).hexdigest()
+
+
+@lru_cache
+def load_ingredient_mismatch(path: Path = MISMATCH_FILE) -> dict[str, dict]:
+    """재료 목록이 다른 요리의 것으로 확인된 레시피 — {source_id: 항목}. 근거(공식 상세 주소·해시·이유)가 없으면 오류."""
+    if not path.is_file():
+        return {}
+    out: dict[str, dict] = {}
+    for e in json.loads(path.read_text(encoding="utf-8")).get("items", []):
+        sid = str(e["source_id"])
+        if sid in out or not (e.get("parts_sha256") and e.get("official_url") and e.get("reason")):
+            raise ValueError(f"잘못된 재료 불일치 항목: {sid}")
+        out[sid] = e
+    return out
+
+
 def check_recipe(row: dict) -> RecipeCheck:
     name = clean_text(row.get("RCP_NM"))
     base = ([] if name else [Issue("name_missing")]) + field_issues(row)
+    mismatch = load_ingredient_mismatch().get(str(row.get("RCP_SEQ", "")).strip())
+    if mismatch and mismatch["parts_sha256"] == parts_sha256(row):
+        base.append(Issue("ingredients_other_dish", {"reason": mismatch["reason"],
+                                                     "official_url": mismatch["official_url"]}))
     ingredients = parse_ingredients(row.get("RCP_PARTS_DTLS"))
     return RecipeCheck(
         source_id=str(row.get("RCP_SEQ", "")).strip(),

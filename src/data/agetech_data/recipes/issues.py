@@ -36,6 +36,7 @@ ISSUE_RULES: dict[str, tuple[Severity, str]] = {
     # 재료
     "ingredients_none": ("error", "재료 원문(RCP_PARTS_DTLS) 없음"),
     "ingredients_unparsed": ("error", "재료 항목을 하나도 분리하지 못함"),
+    "ingredients_other_dish": ("error", "재료 목록이 조리 단계와 다른 요리의 것(공식 상세도 같음, `recipe_ingredient_mismatch.json`) — 재료·영양 계산 불가"),
     "ingredient_unclosed_paren": ("warning", "괄호가 닫히지 않음"),
     "ingredient_unmatched_close_paren": ("warning", "여는 괄호 없이 닫는 괄호가 있음"),
     "ingredient_amount_missing": ("warning", "분량 표기 없음"),

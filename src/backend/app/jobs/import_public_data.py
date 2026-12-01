@@ -20,8 +20,8 @@ from agetech_data.nutrition.fields import NUTRIENT_FIELDS
 from agetech_data.nutrition.foods import clean_foods
 from agetech_data.recipes.allergens import RULES_FILE
 from agetech_data.recipes.correct import apply_corrections
+from agetech_data.recipes.validate import MISMATCH_FILE, check_recipe
 from agetech_data.recipes.validate import SCHEMA_VERSION as RECIPE_SCHEMA_VERSION
-from agetech_data.recipes.validate import check_recipe
 from agetech_data.textutil import sha256_json
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -43,7 +43,8 @@ PARSER_VERSION = "public-data-v1"
 # v4: 분수 '⅛' (agetech_data.recipes.ingredients·textutil)
 # v5: 분량 붙은 구획 머리말 '- 육수(100g) :', 쉼표 빠진 괄호 분량·'+'로 이은 재료('(1Ts)' 약자 포함),
 #     분량 글자 안에 남은 재료 경고 ingredient_item_in_amount (agetech_data.recipes.ingredients)
-RECIPE_VALIDATION_VERSION = "recipe-validation-v5"
+# v6: 재료 목록이 다른 요리의 것인 레시피 보류 ingredients_other_dish (recipe_ingredient_mismatch.json)
+RECIPE_VALIDATION_VERSION = "recipe-validation-v6"
 RECIPE_PROVIDER = "foodsafetykorea:COOKRCP01"
 FOOD_PROVIDER = "data.go.kr:FoodNtrCpntDbInfo03"
 RECIPE_NUTRIENTS = {
@@ -170,6 +171,10 @@ def prepare_import(
             "schema_version": RECIPE_SCHEMA_VERSION,
             "allergen_rules_sha256": sha256_json(
                 json.loads(RULES_FILE.read_text(encoding="utf-8"))
+            ),
+            # 보류 표가 바뀌면 판정이 바뀌므로 판본도 새로 만든다(줄바꿈과 무관하게 내용으로).
+            "ingredient_mismatch_sha256": sha256_json(
+                json.loads(MISMATCH_FILE.read_text(encoding="utf-8"))
             ),
         }
         effective, audit = apply_corrections(rows, manifest)

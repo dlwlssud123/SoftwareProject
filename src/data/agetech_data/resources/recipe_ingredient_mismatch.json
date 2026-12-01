@@ -1,0 +1,59 @@
+{
+ "description": "재료 목록(RCP_PARTS_DTLS)이 그 레시피의 조리 단계와 다른 요리의 것인 레시피. 식품안전나라 공식 상세 페이지도 같은 목록이라 원천 오류로 보고, 재료·영양을 계산할 수 없어 노출을 보류한다(ingredients_other_dish, error). 재료 원문이 바뀌면(parts_sha256 불일치) 적용되지 않는다. 찾은 방법: 메뉴명에 든 식재료가 재료 목록에 없고 목록 재료 대부분이 조리 단계에 나오지 않는 레시피 18건을 공식 상세와 대조(nutrition_validation_report.md 6.1).",
+ "items": [
+  {
+   "source_id": "217",
+   "recipe_name": "미역볶음밥",
+   "parts_sha256": "cb03a274afaf51383668a87e282ef559ca5bab03b77f43d31f8dbd915c8ba224",
+   "official_url": "https://www.foodsafetykorea.go.kr/portal/cookrcp/cookrcpInfoDtl.do?menu_grp=MENU_NEW03&menu_no=3608&rcp_seq=217",
+   "official_document_sha256": "bb9715b64f0b5a9e9211c0d02133fe5bcb5b39abfc286c73378ce0522c6e1d46",
+   "verified_at": "2026-12-01",
+   "reason": "재료 원문이 앞 레시피 216 닭고기볶음밥과 글자까지 같다(쌀·완두콩·닭고기·대추·수삼·강황가루). 217 조리 단계는 미역·오징어·주꾸미·새우살·들기름·들깻가루로 볶음밥을 만든다 — 목록에 미역·해산물이 없다"
+  },
+  {
+   "source_id": "587",
+   "recipe_name": "두부 카프리제",
+   "parts_sha256": "aa5744c32fad0df69733ebb54310bfe569868d0c17e3fe4687a89b7abe0915d6",
+   "official_url": "https://www.foodsafetykorea.go.kr/portal/cookrcp/cookrcpInfoDtl.do?menu_grp=MENU_NEW03&menu_no=3608&rcp_seq=587",
+   "official_document_sha256": "40b35ce02a9274fdbb9b1c7d28320a35e07493f174869b6f80b0a5b7cbf18966",
+   "verified_at": "2026-12-01",
+   "reason": "재료 목록(소고기·돼지고기·표고버섯·마·연근·감자·깻잎·애호박·두유)은 다음 레시피 588 두유 마 떡갈비의 조리 단계 재료와 같다. 587 조리 단계는 토마토·두부·어린잎·발사믹소스·파마산치즈 — 목록에 두부·토마토가 없다"
+  },
+  {
+   "source_id": "588",
+   "recipe_name": "두유 마 떡갈비",
+   "parts_sha256": "3bd971ec9a26b0b1713bd016104f34b5429f1f02e60428fcc935d6db5cc5e7a1",
+   "official_url": "https://www.foodsafetykorea.go.kr/portal/cookrcp/cookrcpInfoDtl.do?menu_grp=MENU_NEW03&menu_no=3608&rcp_seq=588",
+   "official_document_sha256": "6167b22ee5a722965ad4097234d6049eb13a6d9e5be23caa6e378ccf49677ba7",
+   "verified_at": "2026-12-01",
+   "reason": "재료 원문이 다음 레시피 589 떡갈비와 미니잡곡밥과 글자까지 같다. 588 조리 단계는 표고버섯·마·연근·애호박·감자·깻잎·두유(587에 들어간 목록) — 목록에 마·두유·연근·깻잎이 없다. 587·588 목록이 한 칸씩 밀린 것으로 보이지만 공식 확인이 없어 옮겨 적지 않는다"
+  },
+  {
+   "source_id": "693",
+   "recipe_name": "수박비빔국수와 수박고추장소스",
+   "parts_sha256": "49c284c80d345a7b7cf8925eaf365e280db907ff534a99235d50f5a9162e40a4",
+   "official_url": "https://www.foodsafetykorea.go.kr/portal/cookrcp/cookrcpInfoDtl.do?menu_grp=MENU_NEW03&menu_no=3608&rcp_seq=693",
+   "official_document_sha256": "9c95a734b6832478c2d7bf228049ac68fbe6cef5d70d84b4f675d1df59bce033",
+   "verified_at": "2026-12-01",
+   "reason": "재료 목록(다슬기살·호박잎·부추·된장·국멸치·건다시마)은 재료 원문이 빈 691 호박잎다슬기된장국의 것으로 보인다. 693 조리 단계는 당근·적채·깻잎·양배추·수박·소면·달걀·고추장 — 목록에 수박·소면·고추장이 없다"
+  },
+  {
+   "source_id": "832",
+   "recipe_name": "도토리묵 콩국",
+   "parts_sha256": "6f32afc88403392baffcc50bef1d6afd6d298ca9df2e1775f199679ce338e675",
+   "official_url": "https://www.foodsafetykorea.go.kr/portal/cookrcp/cookrcpInfoDtl.do?menu_grp=MENU_NEW03&menu_no=3608&rcp_seq=832",
+   "official_document_sha256": "11835f67a779d61fa39d2ac450055cd76b39576822ca7d7dc80ae43eca95e25c",
+   "verified_at": "2026-12-01",
+   "reason": "재료 목록(곤약·서리태·마늘쫑·파프리카·저나트륨 조림소스)은 재료 원문이 빈 831 곤약 콩조림의 것으로 보인다. 832 조리 단계는 대두를 불려 삶아 참깨와 갈아 콩국을 만들고 도토리묵·오이를 담는다 — 목록에 도토리묵·대두·참깨·오이가 없다"
+  },
+  {
+   "source_id": "3568",
+   "recipe_name": "참깨가지말이밥",
+   "parts_sha256": "ca749edb8cb212279147c653eb795f96f0da174f47cc65c617b68c3daebd637b",
+   "official_url": "https://www.foodsafetykorea.go.kr/portal/cookrcp/cookrcpInfoDtl.do?menu_grp=MENU_NEW03&menu_no=3608&rcp_seq=3568",
+   "official_document_sha256": "fc9aa3dc2cc8c7d587badcd58d0d909e833210d564857e90492adc2caa9f9ea5",
+   "verified_at": "2026-12-01",
+   "reason": "재료 목록이 3571 토마토시금치 닭볶음탕의 목록(닭다리살·닭안심살·토마토·스파게티면 등)과 같고 '알룰로스(4g),'에서 끊겼다. 3568 조리 단계는 가지·현미밥·파프리카·토마토 페이스트·쿠민가루·참깨·요거트 — 목록에 가지·밥·참깨가 없다"
+  }
+ ]
+}
