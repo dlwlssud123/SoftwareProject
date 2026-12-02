@@ -246,6 +246,12 @@ Remove-Item Env:RUN_DB_TESTS
 - `POST /api/v1/auth/kakao/link`는 현재 Bearer 세션에 카카오 계정을 연결한다. 사용자 ID를 유지하므로 프로필·식단표·저장 레시피도 유지한다. 다른 사용자에게 연결된 계정은 409로 거부한다.
 - 세션 발급·조회·갱신 응답의 `kakao_linked`로 연결 여부를 확인한다. 로그아웃은 현재 서비스 세션만 폐기한다.
 
+## 하루 식단 일괄 저장
+
+인증된 `PUT /api/v1/meal-plans/{plan_date}`는 `items`와 `expected_items`를 받아 아침·점심·저녁을 한 트랜잭션으로 교체한다. 두 목록은 각 끼니 최대 1개, 전체 최대 3개다. `items`는 `meal_slot`, `recipe_id`, `recipe_revision_id`, `expected_items`는 직전에 조회한 세 끼의 `meal_slot`, `recipe_revision_id`를 포함한다. 빈 `items`는 세 끼만 제거하며 간식·특별 메뉴는 유지한다.
+
+현재 식단이 조회 당시와 다르면 `409 MEAL_PLAN_CHANGED`, 레시피 판본이 바뀌면 `409 RECIPE_REVISION_CHANGED`, 게시 중단이면 404다. 검증 실패 시 일부 끼니도 바뀌지 않는다. 응답 유실 후 동일 결과 재요청은 허용하되 다른 새 수정은 덮어쓰지 않는다. 기존 끼니별 PUT/DELETE는 그대로 사용할 수 있으며 DB 마이그레이션은 없다.
+
 ## 복지 RAG 연결
 
 `POST /api/v1/ai/welfare-chat`와 앱의 복지 물어보기는 기존 데이터팀 KURE-v1 규약·게시 지문 뷰·검색 SQL을 사용한다. 일반 `/ai/chat`의 복지 RAG 미연결 설명은 일반 대화 경로에 해당하며, 근거 답변은 새 복지 전용 경로에서 제공한다. API에 torch를 추가하지 않고 별도 임베딩 서비스에 질문 벡터를 요청한다. 근거·출처 번호·갱신 충돌·공급자 실패 처리와 활성화 절차는 [복지 RAG 안내](../../docs/data/welfare_rag_api.md)를 따른다. 기존 인덱스·서비스가 준비되기 전에는 기본 비활성이며 실운영 완료를 의미하지 않는다.

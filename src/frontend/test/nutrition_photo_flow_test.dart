@@ -11,6 +11,7 @@ import 'package:valueflow/data/intake_api.dart';
 import 'package:valueflow/models/ai.dart';
 import 'package:valueflow/screens/nutrition_screen.dart';
 import 'package:valueflow/services/settings.dart';
+import 'package:valueflow/services/meal_feedback.dart';
 import 'package:valueflow/theme.dart';
 
 class _Ai implements AiApi {
@@ -28,6 +29,9 @@ class _Ai implements AiApi {
 }
 
 class _Intake implements IntakeApi {
+  @override
+  MealFeedback? get feedback => null;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

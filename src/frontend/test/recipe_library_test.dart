@@ -332,4 +332,34 @@ void main() {
     expect(find.text('메뉴 고르기'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'saved plan opens a selectable share preview without exposing revision identifiers',
+    (tester) async {
+      final server = _Server();
+      server.meals['breakfast'] = {
+        'meal_slot': 'breakfast',
+        'recipe_id': '1',
+        'recipe_revision_id': 'private-revision',
+        'name': '쌀죽',
+        'is_active': true,
+      };
+      await pump(
+        tester,
+        MealPlanScreen(
+          library: server.library,
+          recipes: server.recipes,
+          settings: AppSettings(),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('plan-share')));
+      await tester.pumpAndSettle();
+      expect(find.text('공유할 내용 확인'), findsOneWidget);
+      final preview = tester
+          .widget<SelectableText>(find.byKey(const Key('share-preview-text')))
+          .data!;
+      expect(preview, contains('아침\n쌀죽'));
+      expect(preview, isNot(contains('private-revision')));
+    },
+  );
 }

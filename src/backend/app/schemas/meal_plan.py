@@ -1,9 +1,9 @@
 from datetime import date
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BeforeValidator, Field
+from pydantic import BeforeValidator, Field, model_validator
 
 from app.schemas.catalog import ContractModel
 from app.schemas.common import SuccessResponse
@@ -30,6 +30,32 @@ class MealSlot(StrEnum):
 class MealPlanSave(ContractModel):
     recipe_id: str = Field(pattern=r"^[0-9]+$", max_length=64)
     recipe_revision_id: UUID | None = None
+
+
+DailyMealSlot = Literal["breakfast", "lunch", "dinner"]
+
+
+class DailyMealChoice(ContractModel):
+    meal_slot: DailyMealSlot
+    recipe_id: str = Field(pattern=r"^[0-9]+$", max_length=64)
+    recipe_revision_id: UUID
+
+
+class ExpectedDailyMeal(ContractModel):
+    meal_slot: DailyMealSlot
+    recipe_revision_id: UUID
+
+
+class DailyMealPlanSave(ContractModel):
+    items: list[DailyMealChoice] = Field(max_length=3)
+    expected_items: list[ExpectedDailyMeal] = Field(max_length=3)
+
+    @model_validator(mode="after")
+    def unique_slots(self):
+        for items in (self.items, self.expected_items):
+            if len({item.meal_slot for item in items}) != len(items):
+                raise ValueError("Each meal slot must appear once")
+        return self
 
 
 class PlannedMeal(ContractModel):

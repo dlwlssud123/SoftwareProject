@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../models/share_content.dart';
+import 'share_preview_screen.dart';
 import 'package:flutter/services.dart';
 
 import '../core/network/api_exception.dart';
@@ -399,6 +401,13 @@ class _WelfareDetailScreenState extends State<WelfareDetailScreen> {
               Text(
                 service.summary,
                 style: const TextStyle(fontSize: 19, height: 1.6),
+              ),
+              OutlinedButton.icon(
+                key: const Key('welfare-share'),
+                onPressed: () =>
+                    previewShare(context, ShareContent.welfare(service)),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('복지 안내 공유하기'),
               ),
               if (service.flagged)
                 const Notice('원천 자료에 확인이 필요한 항목이 있어요. 공식 안내를 함께 확인해 주세요.'),

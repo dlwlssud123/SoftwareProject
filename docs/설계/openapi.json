@@ -7625,6 +7625,103 @@
           }
         }
       },
+      "put": {
+        "tags": [
+          "meal-plans"
+        ],
+        "summary": "Save Daily Plan",
+        "description": "Confirm the three main meals atomically; leave snacks and special meals alone.",
+        "operationId": "save_daily_plan_api_v1_meal_plans__plan_date__put",
+        "security": [
+          {
+            "ServiceSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Plan Date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyMealPlanSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_DayMealPlan_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      },
       "delete": {
         "tags": [
           "meal-plans"
@@ -10441,6 +10538,65 @@
         "title": "ComputedNutrition",
         "description": "Ingredient-based nutrition (food_nutrition_contract.md 3.4), separate from `nutrition`."
       },
+      "DailyMealChoice": {
+        "properties": {
+          "meal_slot": {
+            "type": "string",
+            "enum": [
+              "breakfast",
+              "lunch",
+              "dinner"
+            ],
+            "title": "Meal Slot"
+          },
+          "recipe_id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[0-9]+$",
+            "title": "Recipe Id"
+          },
+          "recipe_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recipe Revision Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "meal_slot",
+          "recipe_id",
+          "recipe_revision_id"
+        ],
+        "title": "DailyMealChoice"
+      },
+      "DailyMealPlanSave": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DailyMealChoice"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Items"
+          },
+          "expected_items": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectedDailyMeal"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Expected Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "expected_items"
+        ],
+        "title": "DailyMealPlanSave"
+      },
       "DataJobRecord": {
         "properties": {
           "id": {
@@ -10718,6 +10874,31 @@
           "note"
         ],
         "title": "ExcludedPortion"
+      },
+      "ExpectedDailyMeal": {
+        "properties": {
+          "meal_slot": {
+            "type": "string",
+            "enum": [
+              "breakfast",
+              "lunch",
+              "dinner"
+            ],
+            "title": "Meal Slot"
+          },
+          "recipe_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recipe Revision Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "meal_slot",
+          "recipe_revision_id"
+        ],
+        "title": "ExpectedDailyMeal"
       },
       "FacilityNearbyQuery": {
         "properties": {

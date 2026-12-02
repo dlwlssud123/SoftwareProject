@@ -101,6 +101,26 @@ class SettingsScreen extends StatelessWidget {
               },
             ),
           ),
+          const SectionTitle('캐릭터 응원'),
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            child: SwitchListTile.adaptive(
+              key: const Key('character-feedback'),
+              title: const Text('식사 기록 후 응원 보기'),
+              subtitle: const Text('식사가 저장되면 캐릭터가 짧게 응원해요. 소리는 나지 않아요.'),
+              value: settings.characterFeedback,
+              onChanged: (value) async {
+                try {
+                  await settings.setCharacterFeedback(value);
+                } catch (_) {
+                  if (context.mounted) {
+                    showMessage(context, '설정을 저장하지 못했어요. 다시 시도해 주세요.');
+                  }
+                }
+              },
+            ),
+          ),
           const SectionTitle('개인정보 안내'),
           const Notice(
             '서버 연결 식단 추천에서는 식사·건강 조건을 전송하고 추천 결과를 서버에 보관해요. 전송 항목은 추천을 요청하기 전에 안내해요. 사진 인식·AI 질문은 별도 동의를 받은 뒤 외부 AI로 전송해요. 사용성 개선 기록에는 사진·질문·건강정보 원문을 담지 않아요.',

@@ -128,6 +128,28 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
 }
 
 void main() {
+  testWidgets(
+    'shopping opens the selected dates share preview with original amounts',
+    (tester) async {
+      final server = _ShoppingServer();
+      await _pump(
+        tester,
+        ShoppingListScreen(
+          library: server.library,
+          date: DateTime(2026, 12, 2),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('shopping-share')));
+      await tester.pumpAndSettle();
+      final preview = tester
+          .widget<SelectableText>(find.byKey(const Key('share-preview-text')))
+          .data!;
+      expect(preview, contains('2026년 12월 2일 장보기 목록'));
+      expect(preview, contains(server.amount));
+      expect(preview, isNot(contains(server.hash)));
+    },
+  );
+
   test(
     'shopping URLs allow only the exact ingredient search on HTTPS Coupang',
     () {
