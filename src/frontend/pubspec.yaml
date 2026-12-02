@@ -34,3 +34,4 @@ flutter:
   assets:
     - assets/data/
     - assets/images/
+    - assets/images/characters/

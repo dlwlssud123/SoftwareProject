@@ -7,6 +7,7 @@ import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../models/intake.dart';
 import '../services/account.dart';
+import '../services/meal_feedback.dart';
 
 class IntakeApi {
   IntakeApi(
@@ -14,7 +15,9 @@ class IntakeApi {
     this._account,
     this._storage, {
     required String serverOrigin,
+    this.feedback,
   }) : _scope = 'pending-intake:$serverOrigin';
+  final MealFeedback? feedback;
   final ApiClient _client;
   final Account _account;
   final FlutterSecureStorage _storage;
@@ -164,6 +167,7 @@ class IntakeApi {
   );
 
   Future<void> remove(SavedIntake original) => _private((token) async {
+    final owner = _account.session!.userId;
     try {
       await _client.delete(
         '/api/v1/meals/${Uri.encodeComponent(original.id)}?version=${original.version}',
@@ -174,6 +178,7 @@ class IntakeApi {
         rethrow; // A lost deletion acknowledgement may be retried safely.
       }
     }
+    await feedback?.revoked(owner, original.id);
   });
 
   Future<PendingIntake?> pending() =>
@@ -291,6 +296,8 @@ class IntakeApi {
     } on ApiException {
       // The server acknowledgement is authoritative. A retained receipt can replay, never duplicate.
     }
+    _checkOwner(pending.owner);
+    await feedback?.confirmed(pending.owner, saved.id);
     _checkOwner(pending.owner);
     return saved;
   });
