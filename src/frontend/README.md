@@ -10,6 +10,14 @@
 
 검증: `flutter test test/community_test.dart`, `flutter analyze`, 전체 `flutter test`. 실제 휴대폰·운영 계정에서의 종단 확인은 별도다. 관리자 신고 확인·숨김/기각 화면은 `src/admin`에서 제공한다.
 
+## 본인 선택 외부 공유
+
+내 식단·장보기 목록의 오른쪽 위 **공유** 버튼, 레시피 상세의 **레시피 공유하기**, 복지 상세의 **복지 안내 공유하기**에서 항목 선택 → 보낼 내용 미리보기 → **공유할 앱 선택**으로 진행한다. 사용자가 Android 기본 공유 화면에서 받을 앱과 사람을 직접 고른다. 미리보기의 취소는 공유 화면을 열지 않으며, 공유 화면을 연 사실을 전송 완료로 표시하지 않는다.
+
+공유는 공개 메뉴명·재료 원문 분량·조리 단계·복지 안내·공식 출처를 골라 텍스트로 만든다. 건강 상태·계정/인증 정보·복지 진행 메모는 포함하지 않는다. 장보기는 아직 준비하지 않은 재료를 기본 선택하고, 확인이 필요한 판본·누락 단계·분량 한계는 함께 표시한다. 빈 선택은 보낼 수 없고, 긴 내용은 항목을 줄이도록 안내한다. 실패해도 미리보기와 선택을 유지한다.
+
+새 패키지 없이 `valueflow/text-sharing` 채널과 Android `ACTION_SEND`/`Intent.createChooser`를 사용한다([Android 공식 안내](https://developer.android.com/training/sharing/send)). Android 이외에는 지원 안내를 표시한다. 검증은 `flutter test test/text_sharing_test.dart test/recipe_library_test.dart test/shopping_list_test.dart`, `flutter analyze`, Android APK 빌드로 수행하며 실제 카카오톡·문자 전송은 기기에서 별도로 확인한다.
+
 ## 건강쇼츠의 공식기관 영상 목록 (2026-11-25)
 
 놀이터의 `영상 보기`에서 공통 서버의 건강 영상 목록을 읽고 전체·스트레칭·손 운동·건강생활로 고른다. 제목·게시 기관·출처 확인일을 확인하고 상세 화면에서 직접 `YouTube에서 영상 재생`을 눌러 외부 앱/브라우저로 재생한다. 자동 재생·썸네일 다운로드·영상 생성 의존성을 추가하지 않았다. 원본 영상 길이는 각각 다르다.
