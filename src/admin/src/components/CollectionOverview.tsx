@@ -1,11 +1,11 @@
 import { jobStatusLabels } from '../api'
-import type { JobPage } from '../api'
+import type { DataJob, JobPage } from '../api'
 import StatusMessage from './StatusMessage'
 
 const formatter = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' })
 function time(value: string | null) { return value === null ? '—' : formatter.format(new Date(value)) }
 
-export default function CollectionOverview({ page }: { page: JobPage }) {
+export default function CollectionOverview({ page, onRetry, canRetry }: { page: JobPage; onRetry?: (job:DataJob)=>void; canRetry?: (job:DataJob)=>boolean }) {
   const processed = page.items.map((job) => job.finished_at ?? job.started_at ?? job.created_at)
   const latest = processed.reduce<string | null>((current, value) => current === null || Date.parse(value) > Date.parse(current) ? value : current, null)
   const failed = page.items.filter((job) => job.status === 'failed').length
@@ -23,13 +23,13 @@ export default function CollectionOverview({ page }: { page: JobPage }) {
         <div className="collection-table-wrapper">
           <table className="collection-table">
             <caption>수집 작업 상태와 실행 시각 (한국 시간)</caption>
-            <thead><tr><th scope="col">작업 ID</th><th scope="col">상태</th><th scope="col">시도</th><th scope="col">생성</th><th scope="col">시작 / 종료</th><th scope="col">실패 단계</th><th scope="col">다음 실행 시각</th></tr></thead>
+            <thead><tr><th scope="col">작업 ID</th><th scope="col">상태</th><th scope="col">시도</th><th scope="col">생성</th><th scope="col">시작 / 종료</th><th scope="col">실패 단계</th><th scope="col">다음 실행 시각</th>{onRetry && <th scope="col">재시도</th>}</tr></thead>
             <tbody>{page.items.map((job) => <tr key={job.id}>
               <th scope="row"><code title={job.id}>{job.id.slice(0, 8)}</code></th>
               <td><span className={`job-status job-${job.status}`}>{jobStatusLabels[job.status]}</span></td>
               <td>{job.attempts}</td><td>{time(job.created_at)}</td>
               <td>{time(job.started_at)}<br />{time(job.finished_at)}</td>
-              <td>{job.error_code ?? '—'}</td><td>{time(job.next_run_at)}</td>
+              <td>{job.error_code ?? '—'}</td><td>{time(job.next_run_at)}</td>{onRetry && <td>{job.status === 'failed' ? <button className="secondary-button" disabled={!canRetry?.(job)} onClick={()=>onRetry(job)}>재시도 검토</button> : '—'}</td>}
             </tr>)}</tbody>
           </table>
         </div>

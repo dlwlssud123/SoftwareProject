@@ -429,7 +429,7 @@ def outcome(rows: list[dict]) -> tuple[str, str | None]:
 # --- job_runs ---------------------------------------------------------------------------------
 def claim_run(conn: Connection, job_id: uuid.UUID | None, now: datetime) -> uuid.UUID:
     """Mark stale 'running' rows interrupted (we hold the run lock) and start this run's row."""
-    stale = [JOBS.c.kind == KIND, JOBS.c.status == "running"]
+    stale = [JOBS.c.kind == KIND, JOBS.c.user_id.is_(None), JOBS.c.status == "running"]
     if job_id is not None:
         stale.append(JOBS.c.id != job_id)
     conn.execute(
@@ -439,9 +439,16 @@ def claim_run(conn: Connection, job_id: uuid.UUID | None, now: datetime) -> uuid
     )
     if job_id is not None:
         row = conn.execute(
-            select(JOBS.c.kind, JOBS.c.status).where(JOBS.c.id == job_id)
+            select(JOBS.c.kind, JOBS.c.status, JOBS.c.user_id).where(
+                JOBS.c.id == job_id
+            )
         ).one_or_none()
-        if row is None or row.kind != KIND or row.status not in ("queued", "failed"):
+        if (
+            row is None
+            or row.kind != KIND
+            or row.user_id is not None
+            or row.status not in ("queued", "failed")
+        ):
             conn.rollback()
             raise JobRunError(
                 f"--job-id must be a queued or failed '{KIND}' job_runs row"
@@ -503,6 +510,7 @@ def run_daily(
     steps: list[Step],
     *,
     job_id: uuid.UUID | None = None,
+    require_complete: bool = False,
     status_path: Path = paths.DAILY_REFRESH_STATUS,
     log_path: Path = paths.DAILY_REFRESH_LOG,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -562,6 +570,11 @@ def run_daily(
                 pass
             raise
         result, error_code = outcome(rows)
+        if require_complete and result == "succeeded":
+            # Retry success must mean the selected collection/import/verification actually ran.
+            incomplete = next((row for row in rows if row["status"] != "ok"), None)
+            if incomplete is not None:
+                result, error_code = "failed", incomplete["name"][:64]
         finished = clock()
         finish_run(conn, run_id, result, error_code, finished)
         status.update(
@@ -588,6 +601,8 @@ def run_daily(
         print(json.dumps(status, ensure_ascii=False, indent=2))
         return 0 if result == "succeeded" else 1
     finally:
+        # A failed SQL statement can abort the transaction; release the session lock regardless.
+        conn.rollback()
         conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": RUN_LOCK})
         conn.commit()
 

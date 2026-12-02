@@ -53,11 +53,16 @@ export default function App({ connection }: { connection: AdminConnection }) {
   const [communityDirty, setCommunityDirty] = useState(false)
   const [qualityDirty, setQualityDirty] = useState(false)
   const [sourceDirty, setSourceDirty] = useState(false)
+  const [collectionDirty, setCollectionDirty] = useState(false)
 
   useEffect(() => {
     const update = () => {
       const target = readPage()
       if (target === page) return
+      if (collectionDirty && !window.confirm('메모·미확인 재시도 요청을 두고 이동할까요?')) {
+        window.history.replaceState(null, '', `#${page}`)
+        return
+      }
       if (sourceDirty && !window.confirm('저장하지 않은 자료 검수 메모를 버리고 이동할까요?')) {
         window.history.replaceState(null, '', `#${page}`)
         return
@@ -82,7 +87,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
     }
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
-  }, [page, guideDirty, topicDirty, communityDirty, qualityDirty, sourceDirty])
+  }, [page, guideDirty, topicDirty, communityDirty, qualityDirty, sourceDirty, collectionDirty])
 
   useEffect(() => {
     document.title = `${pages[page].title} | ValueFlow`
@@ -114,6 +119,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
             <h2>{pages[page].title}</h2>
           </div>
           <button className="secondary-button" disabled={leaving} onClick={async () => {
+            if (collectionDirty && !window.confirm('메모·미확인 재시도 요청을 두고 로그아웃할까요?')) return
             if (sourceDirty && !window.confirm('저장하지 않은 자료 검수 메모를 버리고 로그아웃할까요?')) return
             if (qualityDirty && !window.confirm('저장하지 않은 검토 메모를 버리고 로그아웃할까요?')) return
             if (communityDirty && !window.confirm('저장하지 않은 신고 처리 내용을 버리고 로그아웃할까요?')) return
@@ -141,7 +147,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
                 </a>
               ))}
           </div>
-        ) : page === 'sources' ? <SourceContents key={connection.session.token} connection={connection} onDirtyChange={setSourceDirty} /> : page === 'usage' ? <UsageDashboard key={connection.session.token} connection={connection} /> : page === 'community' ? <CommunityReports key={connection.session.token} connection={connection} onDirtyChange={setCommunityDirty} /> : page === 'collections' ? <Collections connection={connection} /> : page === 'contents' ? <Guides connection={connection} onDirtyChange={setGuideDirty} /> : page === 'requests' ? <TopicRequests key={connection.session.userId} connection={connection} onDirtyChange={setTopicDirty} /> : (
+        ) : page === 'sources' ? <SourceContents key={connection.session.token} connection={connection} onDirtyChange={setSourceDirty} /> : page === 'usage' ? <UsageDashboard key={connection.session.token} connection={connection} /> : page === 'community' ? <CommunityReports key={connection.session.token} connection={connection} onDirtyChange={setCommunityDirty} /> : page === 'collections' ? <Collections key={connection.session.token} connection={connection} onDirtyChange={setCollectionDirty} /> : page === 'contents' ? <Guides connection={connection} onDirtyChange={setGuideDirty} /> : page === 'requests' ? <TopicRequests key={connection.session.userId} connection={connection} onDirtyChange={setTopicDirty} /> : (
           <QualityReviews key={connection.session.token} connection={connection} onDirtyChange={setQualityDirty} />
         )}
       </main>

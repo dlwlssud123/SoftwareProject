@@ -223,3 +223,20 @@ bash deploy/test-release.sh valueflow-backend:ci "$(git rev-parse HEAD)"
 - **RAG 인덱스는 서버에서 다시 만들지 않는다.** API 이미지에는 임베딩 환경(torch·KURE)이 없어서 `rag_index`가 매번 `no_embed_env`로 건너뛴다. 적재는 정상이라 작업은 성공으로 끝난다. 대신 Actions 실행에 'RAG index not rebuilt' 경고와 요약 줄을 남긴다. 직전 인덱스는 계속 검색되지만, 그 뒤 내용이 바뀐 복지 사업의 청크는 게시 지문이 달라 검색에서 빠진다. 바뀐 사업을 옛 내용으로 답하지 않으려는 설계다. 새 인덱스는 작업 PC에서 같은 수집본으로 만들어 올린다.
 - 복지 적재가 거부되면 단계 오류에 이유가 그대로 나온다. 예: `Stale detail checkpoint for WLF00001179 ...`는 서버에 그 사업의 더 새 상세가 있다는 뜻이니, 그 상세를 다시 받는다.
 
+
+### 선택 활성화: 관리자 수집 재시도 작업자
+
+기본값은 비활성이다. 이 기능은 일일/주간 GitHub 수집 예약을 변경하지 않는다. 승인된 배포 이미지와 `20261202_03` 마이그레이션이 필요하다. 서버 `.env`에 `DATA_RETRY_ENABLED=true`를 설정하고 API 컨테이너를 설정대로 재생성한 뒤, 해당 서버 배포 사용자로 다음 명령을 실행한다. DB와 원천 데이터는 유지한다.
+
+```bash
+bash /home/kapje90/Documents/ValueFlow/retry-worker.sh /home/kapje90/Documents/ValueFlow start
+bash /home/kapje90/Documents/ValueFlow/retry-worker.sh /home/kapje90/Documents/ValueFlow status
+# 진행 중 배치가 있으면 잠금 오류로 종료하므로 배치 종료 후 중지한다.
+bash /home/kapje90/Documents/ValueFlow/retry-worker.sh /home/kapje90/Documents/ValueFlow stop
+```
+
+복지만은 `DATA_GO_KR_SERVICE_KEY` 또는 `WELFARE_API_KEY`, 전체는 `DATA_GO_KR_SERVICE_KEY`와 `FOODSAFETY_API_KEY`가 필요하다. 키는 작업자에만 전달한다. 작업자는 API 이미지의 별도 프로세스이며 1,536MiB 상한, 비공개 포트, 읽기 전용 루트 파일시스템을 사용한다. 데이터와 `.state`만 쓰기 연결하고 Docker 소켓·AI 키는 받지 않는다. 시작 전 설정/DB 마이그레이션 확인을 수행한다. UI가 작업자 연결을 확인한 뒤에만 접수한다. 실행 결과는 수집 현황과 작업 이력에서 확인한다. RAG 갱신과 임의 명령 실행은 지원하지 않는다.
+
+배포·일회성 갱신과 같은 `.state/deploy.lock` 및 DB 수집 잠금을 사용한다. 실행 중 배치가 있으면 배포가 잠금 오류로 종료한다. 이미 동작 중인 작업자는 배포 시 잠금 안에서 중지한 뒤 새 API 이미지로 다시 시작하며, API 배포 실패 시 이전 작업자 이미지도 복구한다. 기존에 없던 작업자는 자동 활성화하지 않는다. 작업자 재시작만 실패하면 API는 유지하고 명시적 경고를 남긴다. 이 경우 `status`와 컨테이너 로그를 확인하고 키·플래그·마이그레이션을 수정한 뒤 `start`한다. DB를 자동 복원하거나 마이그레이션을 내리지 않는다.
+
+배포 통합 시험은 `test-release.sh`의 고유 임시 프로젝트에서 작업자 교체·API 롤백 후 작업자 복구도 확인한다. 시험 키만 사용하고 재시도 요청을 접수하지 않아 외부 수집은 실행하지 않는다. 운영 또는 공유 DB에서는 실행하지 않는다.

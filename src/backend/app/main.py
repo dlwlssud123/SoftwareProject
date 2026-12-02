@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin import router as admin_router
 from app.api.admin_data import router as admin_data_router
+from app.api.admin_data_retry import router as admin_data_retry_router
 from app.api.admin_guides import router as admin_guides_router
 from app.api.admin_login import router as admin_login_router
 from app.api.admin_quality import router as admin_quality_router
@@ -172,6 +173,7 @@ def create_app() -> FastAPI:
     app.include_router(welfare_router, prefix="/api/v1")
     app.include_router(saved_welfare_router, prefix="/api/v1")
     app.include_router(admin_sources_router, prefix="/api/v1")
+    app.include_router(admin_data_retry_router, prefix="/api/v1")
 
     return app
 
