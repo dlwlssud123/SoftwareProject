@@ -4,11 +4,13 @@ import '../core/network/api_exception.dart';
 import '../data/recipe_api.dart';
 import '../data/recipe_library_api.dart';
 import '../models/recipe_record.dart';
+import '../models/share_content.dart';
 import '../services/settings.dart';
 import '../widgets/async_state_view.dart';
 import '../widgets/common.dart';
 import '../widgets/recipe_actions.dart';
 import 'server_recipe_screens.dart';
+import 'share_preview_screen.dart';
 import 'shopping_list_screen.dart';
 
 class MealPlanScreen extends StatefulWidget {
@@ -98,7 +100,29 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('내 식단')),
+    appBar: AppBar(
+      title: const Text('내 식단'),
+      actions: [
+        FutureBuilder<Map<MealSlot, PlanEntry>>(
+          future: _plan,
+          builder: (context, snapshot) => IconButton(
+            key: const Key('plan-share'),
+            tooltip: '식단표 공유하기',
+            icon: const Icon(Icons.share_outlined),
+            onPressed:
+                _busy ||
+                    snapshot.connectionState != ConnectionState.done ||
+                    snapshot.hasError ||
+                    snapshot.data?.isNotEmpty != true
+                ? null
+                : () => previewShare(
+                    context,
+                    ShareContent.plan(_date, snapshot.data!),
+                  ),
+          ),
+        ),
+      ],
+    ),
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
