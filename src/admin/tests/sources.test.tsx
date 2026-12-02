@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { createAdminApi } from '../src/api'
 import { createSourceApi } from '../src/sourceApi'
@@ -55,10 +55,10 @@ it('review, approval and publication are separate confirmed actions', async () =
   await screen.findByText('검수 시작 처리했습니다.')
   fireEvent.click(screen.getByRole('button',{ name: '승인' }))
   await screen.findByText('승인 처리했습니다.')
-  expect(screen.getByText('승인·게시 전 · 앱 비공개')).toBeTruthy()
+  expect(within(screen.getByRole('region',{ name: '시설·제철 검수 상세' })).getByText('승인·게시 전 · 앱 비공개')).toBeTruthy()
   fireEvent.click(screen.getByRole('button',{ name: '게시' }))
   await screen.findByText('게시 처리했습니다.')
-  expect(screen.getByText('게시 결정 · 앱에 게시 중')).toBeTruthy()
+  expect(within(screen.getByRole('region',{ name: '시설·제철 검수 상세' })).getByText('게시 결정 · 앱에 게시 중')).toBeTruthy()
   expect(f.send.mock.calls.filter(c => c[1]?.method === 'POST').map(c => JSON.parse(c[1]!.body as string).action)).toEqual(['submit','approve','publish'])
 })
 
