@@ -17,6 +17,7 @@ from app.models.content import (  # noqa: F401
     SeasonalIngredient,
     SeasonalRecipeLink,
 )
+from app.models.data_retry import DataRetryRequest, DataRetryWorker  # noqa: F401
 from app.models.jobs import JobRun  # noqa: F401
 from app.models.profile import Profile  # noqa: F401
 from app.models.public_data import (  # noqa: F401
