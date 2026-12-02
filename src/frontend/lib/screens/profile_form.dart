@@ -18,6 +18,7 @@ class ProfileForm extends StatefulWidget {
     this.initialTime = MealTime.lunch,
     this.mealApi,
     this.library,
+    this.onMealProfile,
     super.key,
   });
   final DemoRepository repository;
@@ -26,6 +27,7 @@ class ProfileForm extends StatefulWidget {
   final MealTime initialTime;
   final MealRecommendationApi? mealApi;
   final RecipeLibraryApi? library;
+  final ValueChanged<UserProfile>? onMealProfile;
   @override
   State<ProfileForm> createState() => _ProfileFormState();
 }
@@ -195,6 +197,10 @@ class _ProfileFormState extends State<ProfileForm> {
           } on StateError {
             storageMessage = '기기에 조건을 저장하지 못했어요.';
           }
+        }
+        if (widget.onMealProfile case final onProfile?) {
+          if (mounted) onProfile(profile);
+          return;
         }
         recommendations = await api.recommend(profile, requestedTime);
       }
@@ -458,23 +464,25 @@ class _ProfileFormState extends State<ProfileForm> {
                 '전국 복지 사업을 안내해요. 실제 지원 여부는 각 사업의 선정기준과 담당 기관에서 확인해 주세요.',
               ),
             ] else ...[
-              const SectionTitle('식사 시간'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: MealTime.values
-                    .map(
-                      (v) => ChoiceChip(
-                        label: Text(v.label),
-                        selected: time == v,
-                        onSelected: loading
-                            ? null
-                            : (_) => setState(() => time = v),
-                        padding: const EdgeInsets.all(10),
-                      ),
-                    )
-                    .toList(),
-              ),
+              if (widget.onMealProfile == null) ...[
+                const SectionTitle('식사 시간'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: MealTime.values
+                      .map(
+                        (v) => ChoiceChip(
+                          label: Text(v.label),
+                          selected: time == v,
+                          onSelected: loading
+                              ? null
+                              : (_) => setState(() => time = v),
+                          padding: const EdgeInsets.all(10),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
               if (serverMeal) ...[
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
@@ -619,6 +627,8 @@ class _ProfileFormState extends State<ProfileForm> {
                                 ? '다음으로'
                                 : widget.welfare
                                 ? '맞춤 복지 서비스 찾기'
+                                : widget.onMealProfile != null
+                                ? '하루 식단 추천받기'
                                 : '맞춤 레시피 추천받기',
                           ),
                   ),

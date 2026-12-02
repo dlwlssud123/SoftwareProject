@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../core/network/api_exception.dart';
 import '../data/recipe_api.dart';
+import '../data/demo_repository.dart';
+import '../data/meal_recommendation_api.dart';
 import '../data/recipe_library_api.dart';
+import '../models/recommendations.dart';
 import '../models/recipe_record.dart';
 import '../services/settings.dart';
 import '../widgets/async_state_view.dart';
@@ -10,18 +13,24 @@ import '../widgets/common.dart';
 import '../widgets/recipe_actions.dart';
 import 'server_recipe_screens.dart';
 import 'shopping_list_screen.dart';
+import 'daily_meal_plan_screen.dart';
+import 'profile_form.dart';
 
 class MealPlanScreen extends StatefulWidget {
   const MealPlanScreen({
     required this.library,
     required this.recipes,
     required this.settings,
+    this.repository,
+    this.recommendations,
     super.key,
   });
 
   final RecipeLibraryApi library;
   final RecipeApi recipes;
   final AppSettings settings;
+  final DemoRepository? repository;
+  final MealRecommendationApi? recommendations;
 
   @override
   State<MealPlanScreen> createState() => _MealPlanScreenState();
@@ -43,6 +52,41 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
       _date = selected;
       _plan = widget.library.plan(_date);
     });
+  }
+
+  Future<void> _startDaily(Map<MealSlot, PlanEntry> previous) async {
+    setState(() => _busy = true);
+    try {
+      final profile = await Navigator.of(context).push<UserProfile>(
+        MaterialPageRoute(
+          builder: (context) => ProfileForm(
+            repository: widget.repository!,
+            settings: widget.settings,
+            mealApi: widget.recommendations!,
+            onMealProfile: (profile) => Navigator.of(context).pop(profile),
+          ),
+        ),
+      );
+      if (profile == null || !mounted) return;
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => DailyMealPlanScreen(
+            date: _date,
+            previous: previous,
+            profile: profile,
+            recommendations: widget.recommendations!,
+            library: widget.library,
+            recipes: widget.recipes,
+            settings: widget.settings,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      _load();
+      if (saved == true) showMessage(context, '하루 식단을 저장했어요. 장보기 목록도 확인해 보세요.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _edit(MealSlot slot, {bool remove = false}) async {
@@ -123,6 +167,33 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
               builder: (context) => ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (var offset = 0; offset <= 1; offset++)
+                        OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                  _date = DateUtils.dateOnly(
+                                    DateTime.now().add(Duration(days: offset)),
+                                  );
+                                  _plan = widget.library.plan(_date);
+                                }),
+                          child: Text(offset == 0 ? '오늘' : '내일'),
+                        ),
+                    ],
+                  ),
+                  if (widget.repository != null &&
+                      widget.recommendations != null)
+                    FilledButton.icon(
+                      key: const Key('daily-plan-start'),
+                      onPressed: _busy
+                          ? null
+                          : () => _startDaily(snapshot.data ?? {}),
+                      icon: const Icon(Icons.auto_awesome_outlined),
+                      label: const Text('하루 식단 추천받기'),
+                    ),
                   FilledButton.icon(
                     key: const Key('plan-shopping-start'),
                     onPressed: _busy
