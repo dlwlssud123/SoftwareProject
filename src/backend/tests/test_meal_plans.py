@@ -21,6 +21,7 @@ DAY = "/api/v1/meal-plans/2026-11-18"
     ("method", "path", "body"),
     [
         ("GET", DAY, None),
+        ("PUT", DAY, {"items": [], "expected_items": []}),
         ("PUT", f"{DAY}/lunch", {"recipe_id": "1"}),
         ("DELETE", f"{DAY}/lunch", None),
         ("DELETE", DAY, None),
@@ -202,3 +203,187 @@ def test_plan_persists_replaces_and_deletes_only_owners_entries(
             ]
             == "1"
         )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {
+            "items": [],
+            "expected_items": [
+                {"meal_slot": "snack", "recipe_revision_id": str(uuid4())}
+            ],
+        },
+        {
+            "items": [
+                {
+                    "meal_slot": "lunch",
+                    "recipe_id": "1",
+                    "recipe_revision_id": str(uuid4()),
+                }
+            ]
+            * 2,
+            "expected_items": [],
+        },
+        {
+            "items": [],
+            "expected_items": [
+                {"meal_slot": "lunch", "recipe_revision_id": str(uuid4())}
+            ]
+            * 2,
+        },
+        {
+            "items": [
+                {
+                    "meal_slot": "lunch",
+                    "recipe_id": "abc",
+                    "recipe_revision_id": str(uuid4()),
+                }
+            ],
+            "expected_items": [],
+        },
+        {"items": [], "expected_items": [], "user_id": "someone-else"},
+    ],
+)
+def test_daily_plan_rejects_invalid_slots_duplicates_and_owner_input(
+    client, plan_session, body
+):
+    _, db = plan_session
+    assert client.put(DAY, json=body).status_code == 422
+    db.execute.assert_not_called()
+
+
+def test_daily_plan_is_atomic_preserves_extras_and_checks_concurrent_edits(
+    pg_connection, client, tmp_path
+):
+    with Session(pg_connection, expire_on_commit=False) as db:
+        client.app.dependency_overrides[get_db] = lambda: db
+        rows = [
+            {
+                "RCP_SEQ": str(i),
+                "RCP_NM": name,
+                "RCP_PARTS_DTLS": "쌀 100g, 물 200ml",
+                "MANUAL01": "1. 익힌다.",
+            }
+            for i, name in enumerate(("쌀죽", "단호박죽", "채소죽"), 1)
+        ]
+        apply_import(
+            db,
+            prepare_import(
+                "recipes",
+                snapshot(tmp_path, rows=rows),
+                corrections_path=corrections(tmp_path),
+            ),
+        )
+        _, owner = guest(client)
+        _, other = guest(client)
+        recipe_ids = {
+            recipe.source_id: str(recipe.active_revision_id)
+            for recipe in db.scalars(select(Recipe))
+        }
+        assert (
+            client.put(
+                f"{DAY}/snack", headers=owner, json={"recipe_id": "1"}
+            ).status_code
+            == 200
+        )
+        assert (
+            client.put(
+                f"{DAY}/lunch", headers=other, json={"recipe_id": "3"}
+            ).status_code
+            == 200
+        )
+
+        def choice(slot, source):
+            return {
+                "meal_slot": slot,
+                "recipe_id": source,
+                "recipe_revision_id": recipe_ids[source],
+            }
+
+        payload = {
+            "items": [
+                choice("breakfast", "1"),
+                choice("lunch", "2"),
+                choice("dinner", "3"),
+            ],
+            "expected_items": [],
+        }
+        response = client.put(DAY, headers=owner, json=payload)
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "no-store"
+        assert [item["meal_slot"] for item in response.json()["data"]["items"]] == [
+            "breakfast",
+            "lunch",
+            "dinner",
+            "snack",
+        ]
+        # Replaying after a lost response succeeds without requiring a blind overwrite.
+        assert client.put(DAY, headers=owner, json=payload).status_code == 200
+        assert (
+            client.get(DAY, headers=other).json()["data"]["items"][0]["recipe_id"]
+            == "3"
+        )
+        expected = [
+            {
+                "meal_slot": item["meal_slot"],
+                "recipe_revision_id": item["recipe_revision_id"],
+            }
+            for item in payload["items"]
+        ]
+        saved = client.get(DAY, headers=owner).json()["data"]
+        invalid = {
+            "items": [
+                choice("breakfast", "2"),
+                {
+                    "meal_slot": "lunch",
+                    "recipe_id": "999",
+                    "recipe_revision_id": str(uuid4()),
+                },
+            ],
+            "expected_items": expected,
+        }
+        assert client.put(DAY, headers=owner, json=invalid).status_code == 404
+        assert client.get(DAY, headers=owner).json()["data"] == saved
+        invalid["items"][1] = {
+            **choice("lunch", "1"),
+            "recipe_revision_id": str(uuid4()),
+        }
+        assert client.put(DAY, headers=owner, json=invalid).status_code == 409
+        assert client.get(DAY, headers=owner).json()["data"] == saved
+        assert (
+            client.put(
+                f"{DAY}/lunch", headers=owner, json={"recipe_id": "3"}
+            ).status_code
+            == 200
+        )
+        conflict = client.put(
+            DAY,
+            headers=owner,
+            json={"items": [choice("breakfast", "2")], "expected_items": expected},
+        )
+        assert (
+            conflict.status_code == 409
+            and conflict.json()["error"]["code"] == "MEAL_PLAN_CHANGED"
+        )
+        assert (
+            client.get(DAY, headers=owner).json()["data"]["items"][0]["recipe_id"]
+            == "1"
+        )
+        current = client.get(DAY, headers=owner).json()["data"]["items"]
+        clear = {
+            "items": [],
+            "expected_items": [
+                {
+                    "meal_slot": item["meal_slot"],
+                    "recipe_revision_id": item["recipe_revision_id"],
+                }
+                for item in current
+                if item["meal_slot"] != "snack"
+            ],
+        }
+        assert client.put(DAY, headers=owner, json=clear).status_code == 200
+        assert [
+            item["meal_slot"]
+            for item in client.get(DAY, headers=owner).json()["data"]["items"]
+        ] == ["snack"]
