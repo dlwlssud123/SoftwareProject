@@ -6,6 +6,7 @@ import Guides from './components/Guides'
 import TopicRequests from './components/TopicRequests'
 import CommunityReports from './components/CommunityReports'
 import QualityReviews from './components/QualityReviews'
+import SourceContents from './components/SourceContents'
 import type { AdminConnection } from './components/AccessBoundary'
 
 const pages = {
@@ -26,6 +27,7 @@ const pages = {
     title: '콘텐츠 검수',
     description: '생활 가이드를 작성하고 출처 확인·검수·게시를 진행합니다.',
   },
+  sources: { title: '시설·제철 검수', description: '급식 시설·제철 자료를 검수하고 게시·비공개를 관리합니다.' },
   quality: {
     title: '품질 검토',
     description: '누락·중복·형식 오류 등 데이터 품질을 검토합니다.',
@@ -50,11 +52,16 @@ export default function App({ connection }: { connection: AdminConnection }) {
   const [topicDirty, setTopicDirty] = useState(false)
   const [communityDirty, setCommunityDirty] = useState(false)
   const [qualityDirty, setQualityDirty] = useState(false)
+  const [sourceDirty, setSourceDirty] = useState(false)
 
   useEffect(() => {
     const update = () => {
       const target = readPage()
       if (target === page) return
+      if (sourceDirty && !window.confirm('저장하지 않은 자료 검수 메모를 버리고 이동할까요?')) {
+        window.history.replaceState(null, '', `#${page}`)
+        return
+      }
       if (qualityDirty && !window.confirm('저장하지 않은 검토 메모를 버리고 이동할까요?')) {
         window.history.replaceState(null, '', `#${page}`)
         return
@@ -75,7 +82,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
     }
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
-  }, [page, guideDirty, topicDirty, communityDirty, qualityDirty])
+  }, [page, guideDirty, topicDirty, communityDirty, qualityDirty, sourceDirty])
 
   useEffect(() => {
     document.title = `${pages[page].title} | ValueFlow`
@@ -107,6 +114,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
             <h2>{pages[page].title}</h2>
           </div>
           <button className="secondary-button" disabled={leaving} onClick={async () => {
+            if (sourceDirty && !window.confirm('저장하지 않은 자료 검수 메모를 버리고 로그아웃할까요?')) return
             if (qualityDirty && !window.confirm('저장하지 않은 검토 메모를 버리고 로그아웃할까요?')) return
             if (communityDirty && !window.confirm('저장하지 않은 신고 처리 내용을 버리고 로그아웃할까요?')) return
             if (guideDirty && !window.confirm('저장하지 않은 가이드 변경을 버리고 로그아웃할까요?')) return
@@ -133,7 +141,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
                 </a>
               ))}
           </div>
-        ) : page === 'usage' ? <UsageDashboard key={connection.session.token} connection={connection} /> : page === 'community' ? <CommunityReports key={connection.session.token} connection={connection} onDirtyChange={setCommunityDirty} /> : page === 'collections' ? <Collections connection={connection} /> : page === 'contents' ? <Guides connection={connection} onDirtyChange={setGuideDirty} /> : page === 'requests' ? <TopicRequests key={connection.session.userId} connection={connection} onDirtyChange={setTopicDirty} /> : (
+        ) : page === 'sources' ? <SourceContents key={connection.session.token} connection={connection} onDirtyChange={setSourceDirty} /> : page === 'usage' ? <UsageDashboard key={connection.session.token} connection={connection} /> : page === 'community' ? <CommunityReports key={connection.session.token} connection={connection} onDirtyChange={setCommunityDirty} /> : page === 'collections' ? <Collections connection={connection} /> : page === 'contents' ? <Guides connection={connection} onDirtyChange={setGuideDirty} /> : page === 'requests' ? <TopicRequests key={connection.session.userId} connection={connection} onDirtyChange={setTopicDirty} /> : (
           <QualityReviews key={connection.session.token} connection={connection} onDirtyChange={setQualityDirty} />
         )}
       </main>

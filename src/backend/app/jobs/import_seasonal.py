@@ -41,6 +41,7 @@ from app.models import (
     SeasonalIngredient,
     SeasonalRecipeLink,
 )
+from app.services.source_review import invalidate_after_import
 
 # Shared with the recipe import, so links are computed against a settled recipe set.
 IMPORT_LOCK = 6711061156
@@ -308,7 +309,10 @@ def apply_import(session: Session, plan: SeasonalPlan) -> dict:
     recipes = load_active_recipes(session)
     plan = link_plan(plan, recipes)
     existing = session.scalars(
-        select(SeasonalFood).where(SeasonalFood.provider == PROVIDER)
+        select(SeasonalFood)
+        .where(SeasonalFood.provider == PROVIDER)
+        .order_by(SeasonalFood.id)
+        .with_for_update()
     ).all()
     by_source = {food.source_id: food for food in existing}
     current_links = stored_links(session)
@@ -369,6 +373,8 @@ def apply_import(session: Session, plan: SeasonalPlan) -> dict:
         if needs_relink(food, row, current_links, recipes):
             relink.append((food, row))
         food.links_sha256 = row["links_sha256"]
+        if row["source_id"] in by_source:
+            invalidate_after_import(session, "seasonal", food)
     session.flush()
     seen = {row["source_id"] for row in plan.rows}
     gone = [food for source_id, food in by_source.items() if source_id not in seen]
@@ -376,6 +382,7 @@ def apply_import(session: Session, plan: SeasonalPlan) -> dict:
         if food.is_published:
             newly_unpublished += 1
         food.is_published = False
+        invalidate_after_import(session, "seasonal", food)
     # Delete every outdated mapping first so a name moving between items never hits the unique key.
     stale = [food.id for food, _ in relink] + [food.id for food in gone]
     if stale:
