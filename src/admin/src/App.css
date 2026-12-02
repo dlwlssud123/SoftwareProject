@@ -206,3 +206,5 @@ th { background: #f1f5f9; }
 .collection-table caption { padding: 12px 0; text-align: left; font-weight: 700; }
 .collection-table th, .collection-table td { padding: 14px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
 .collection-table thead, .collection-table th { background: #f8fafc; }
+
+.quality-value { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; max-width: 100%; }

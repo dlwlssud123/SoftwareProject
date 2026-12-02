@@ -10,6 +10,7 @@ from app.api.admin import router as admin_router
 from app.api.admin_data import router as admin_data_router
 from app.api.admin_guides import router as admin_guides_router
 from app.api.admin_login import router as admin_login_router
+from app.api.admin_quality import router as admin_quality_router
 from app.api.ai import router as ai_router
 from app.api.auth import router as auth_router
 from app.api.community import admin_router as admin_community_router
@@ -149,6 +150,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_router, prefix="/api/v1")
     app.include_router(usage_router, prefix="/api/v1")
     app.include_router(foods_router, prefix="/api/v1")
+    app.include_router(admin_quality_router, prefix="/api/v1")
     app.include_router(admin_router, prefix="/api/v1")
     app.include_router(admin_login_router, prefix="/api/v1")
     app.include_router(admin_data_router, prefix="/api/v1")
