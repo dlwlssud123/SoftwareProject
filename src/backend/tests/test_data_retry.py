@@ -296,9 +296,10 @@ def test_consumer_recovers_interrupted_public_jobs_but_never_personal_ones(
     env.db.expire_all()
     assert env.db.get(JobRun, public.id).error_code == "interrupted"
     assert env.db.get(JobRun, personal.id).status == "running"
+    # Finish the Session transaction before exercising a Connection-owned rollback.
+    env.db.commit()
     with pytest.raises(dr.JobRunError):
         dr.claim_run(env.connection, personal.id, datetime.now(UTC))
-    env.db.rollback()
     assert env.db.get(JobRun, original.id).status == "failed"
 
 
