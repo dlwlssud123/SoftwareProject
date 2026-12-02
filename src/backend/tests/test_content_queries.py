@@ -14,7 +14,13 @@ from starlette.responses import Response
 from app.api import admin_data, content
 from app.core.auth import AuthContext, require_admin
 from app.core.errors import AppError
-from app.models import JobRun, LifeGuide, MealFacility, SeasonalFood
+from app.models import (
+    JobRun,
+    LifeGuide,
+    MealFacility,
+    SeasonalFood,
+    SourceContentReview,
+)
 from app.schemas.catalog import PageQuery
 from app.schemas.content import (
     DataJobQuery,
@@ -30,6 +36,11 @@ def context():
     request = SimpleNamespace(state=SimpleNamespace(request_id="test-request"))
     db = Mock()
     db.scalar.return_value = 0
+    db.scalar.side_effect = lambda statement: (
+        None
+        if statement.column_descriptions[0].get("entity") is SourceContentReview
+        else db.scalar.return_value
+    )
     db.scalars.return_value.all.return_value = []
     db.execute.return_value.all.return_value = []
     db.get.return_value = None

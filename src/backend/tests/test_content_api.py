@@ -20,7 +20,13 @@ from app.core.auth import AuthContext, current_auth
 from app.core.database import get_db
 from app.jobs import import_meal_facilities, import_public_data, import_seasonal
 from app.jobs.daily_refresh import KIND
-from app.models import JobRun, LifeGuide, MealFacility, SeasonalFood
+from app.models import (
+    JobRun,
+    LifeGuide,
+    MealFacility,
+    SeasonalFood,
+    SourceContentReview,
+)
 from app.schemas.content import FacilityQuery
 from app.services.content_catalog import matching_facilities
 
@@ -46,6 +52,11 @@ def catalog_db(client):
     db = Mock()
     client.app.dependency_overrides[get_db] = lambda: db
     db.scalar.return_value = 0
+    db.scalar.side_effect = lambda statement: (
+        None
+        if statement.column_descriptions[0].get("entity") is SourceContentReview
+        else db.scalar.return_value
+    )
     db.scalars.return_value.all.return_value = []
     db.execute.return_value.all.return_value = []
     db.get.return_value = None

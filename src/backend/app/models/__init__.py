@@ -33,6 +33,7 @@ from app.models.recipe_nutrition import (  # noqa: F401
     RecipeComputedNutrition,
     RecipeIngredientFood,
 )
+from app.models.source_review import SourceContentReview, SourceReviewEvent  # noqa: F401
 from app.models.topic_requests import ContentTopicRequest, TopicRequestAudit  # noqa: F401
 from app.models.usage import UsageEvent  # noqa: F401
 from app.models.user_data import (  # noqa: F401
