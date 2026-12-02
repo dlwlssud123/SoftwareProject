@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../widgets/meal_feedback_card.dart';
 import 'package:flutter/services.dart';
 
 import '../core/network/api_exception.dart';
@@ -1030,6 +1031,11 @@ class _IntakeDetailScreenState extends State<IntakeDetailScreen> {
               112 + MediaQuery.viewPaddingOf(context).bottom,
             ),
             children: [
+              if (widget.api.feedback != null)
+                MealFeedbackCard(
+                  feedback: widget.api.feedback!,
+                  mealId: meal.id,
+                ),
               Text(
                 '${_when(context, meal.eatenAt)} · 한국 시간',
                 style: Theme.of(context).textTheme.titleLarge,

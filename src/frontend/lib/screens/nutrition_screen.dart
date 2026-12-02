@@ -2,6 +2,7 @@ import '../services/usage_recorder.dart';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../widgets/meal_feedback_card.dart';
 import 'package:image_picker/image_picker.dart';
 import '../data/demo_repository.dart';
 import '../models/recommendations.dart' show nutrientLabel;
@@ -150,6 +151,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final content = ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
+        if (!widget.document && widget.intakeApi?.feedback != null)
+          MealFeedbackCard(feedback: widget.intakeApi!.feedback!),
         if (!widget.document && widget.intakeApi != null) ...[
           const SectionTitle('음식과 양으로 영양 확인'),
           FeatureTile(
