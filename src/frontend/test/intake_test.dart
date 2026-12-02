@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valueflow/services/meal_feedback.dart';
+import 'package:valueflow/widgets/meal_feedback_card.dart';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -24,10 +28,13 @@ import 'package:valueflow/services/settings.dart';
 class _Storage implements FlutterSecureStorage {
   final values = <String, String>{};
   bool failWrite = false, failDelete = false;
+  Completer<void>? readBarrier;
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final key = invocation.namedArguments[#key] as String;
     if (invocation.memberName == #read) {
+      final barrier = readBarrier;
+      if (barrier != null) return barrier.future.then((_) => values[key]);
       return Future<String?>.value(values[key]);
     }
     if (invocation.memberName == #write) {
@@ -346,6 +353,182 @@ void main() {
   late DemoRepository repository;
   setUpAll(() async => repository = await DemoRepository.load());
   final stamp = DateTime.utc(2026, 11, 19, 23);
+
+  test('character setting defaults on and persists opt out', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await AppSettings.load();
+    expect(settings.characterFeedback, isTrue);
+    await settings.setCharacterFeedback(false);
+    expect((await AppSettings.load()).characterFeedback, isFalse);
+    await settings.setCharacterFeedback(true);
+    expect((await AppSettings.load()).characterFeedback, isTrue);
+  });
+
+  MealFeedback feedbackFor(_Server server, AppSettings settings) =>
+      MealFeedback(
+        server.account,
+        settings,
+        server.storage,
+        serverOrigin: _Server.origin,
+      );
+
+  test(
+    'feedback is confirmed only by successful new saves, persists replay suppression and revokes on delete',
+    () async {
+      final server = _Server();
+      final settings = AppSettings();
+      final feedback = feedbackFor(server, settings);
+      addTearDown(feedback.dispose);
+      final api = IntakeApi(
+        server.client,
+        server.account,
+        server.storage,
+        serverOrigin: _Server.origin,
+        feedback: feedback,
+      );
+      final pending = await api.prepare(stamp, [server.selection]);
+      expect(feedback.mealId, isNull);
+      server.stale = true;
+      await expectLater(api.submit(pending), throwsA(isA<ApiException>()));
+      expect(feedback.mealId, isNull);
+      server.stale = false;
+      final saved = await api.submit(pending);
+      expect(feedback.mealId, saved.id);
+      feedback.dismiss();
+      await api.submit(pending);
+      expect(feedback.mealId, isNull);
+      final updated = await api.update(
+        saved,
+        stamp.add(const Duration(hours: 1)),
+      );
+      await api.history(stamp);
+      await api.detail(saved.id);
+      expect(feedback.mealId, isNull);
+      final reopened = feedbackFor(server, settings);
+      addTearDown(reopened.dispose);
+      await reopened.confirmed('owner-1', saved.id);
+      expect(reopened.mealId, isNull);
+      await feedback.confirmed('owner-1', 'other');
+      expect(feedback.mealId, 'other');
+      await feedback.revoked('owner-1', 'other');
+      expect(feedback.mealId, isNull);
+      await api.remove(updated);
+      expect(server.storage.values.values, contains('cancelled'));
+      await feedback.confirmed('owner-1', saved.id);
+      expect(feedback.mealId, isNull);
+    },
+  );
+
+  test(
+    'feedback concurrent duplicate, opt out, owner isolation and storage failure',
+    () async {
+      final server = _Server();
+      final settings = AppSettings();
+      final feedback = feedbackFor(server, settings);
+      addTearDown(feedback.dispose);
+      var shown = 0;
+      feedback.addListener(() {
+        if (feedback.mealId != null) shown++;
+      });
+      await Future.wait([
+        feedback.confirmed('owner-1', 'one'),
+        feedback.confirmed('owner-1', 'one'),
+      ]);
+      expect(shown, 1);
+      await settings.setCharacterFeedback(false);
+      expect(feedback.mealId, isNull);
+      await feedback.confirmed('owner-1', 'off');
+      await settings.setCharacterFeedback(true);
+      await feedback.confirmed('owner-1', 'off');
+      expect(feedback.mealId, isNull);
+      await feedback.confirmed('another-owner', 'private');
+      expect(feedback.mealId, isNull);
+      server.storage.failWrite = true;
+      await feedback.confirmed('owner-1', 'failed');
+      expect(feedback.mealId, isNull);
+      server.storage.failWrite = false;
+      await feedback.confirmed('owner-1', 'last');
+      server.account.session = null;
+      server.account.continueOffline();
+      expect(feedback.mealId, isNull);
+      expect(
+        server.storage.values.values.every((v) => v == 'confirmed'),
+        isTrue,
+      );
+    },
+  );
+
+  test('deletion during feedback read cannot resurrect a reaction', () async {
+    final server = _Server();
+    final feedback = feedbackFor(server, AppSettings());
+    addTearDown(feedback.dispose);
+    final barrier = server.storage.readBarrier = Completer<void>();
+    final pending = feedback.confirmed('owner-1', 'race');
+    await Future<void>.delayed(Duration.zero);
+    final deletion = feedback.revoked('owner-1', 'race');
+    barrier.complete();
+    await Future.wait([pending, deletion]);
+    expect(feedback.mealId, isNull);
+    await feedback.confirmed('owner-1', 'race');
+    expect(feedback.mealId, isNull);
+  });
+
+  test(
+    'off then on during acknowledgement does not show delayed feedback',
+    () async {
+      final server = _Server();
+      final settings = AppSettings();
+      final feedback = feedbackFor(server, settings);
+      addTearDown(feedback.dispose);
+      final barrier = server.storage.readBarrier = Completer<void>();
+      final pending = feedback.confirmed('owner-1', 'toggle');
+      await Future<void>.delayed(Duration.zero);
+      await settings.setCharacterFeedback(false);
+      await settings.setCharacterFeedback(true);
+      barrier.complete();
+      await pending;
+      expect(feedback.mealId, isNull);
+      await feedback.confirmed('owner-1', 'toggle');
+      expect(feedback.mealId, isNull);
+    },
+  );
+
+  testWidgets(
+    'character card fits narrow large text, filters records and dismisses',
+    (tester) async {
+      final server = _Server();
+      final settings = AppSettings();
+      final feedback = feedbackFor(server, settings);
+      addTearDown(feedback.dispose);
+      await feedback.confirmed('owner-1', 'new');
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
+            child: Scaffold(
+              body: ListView(
+                children: [
+                  MealFeedbackCard(feedback: feedback, mealId: 'old'),
+                  MealFeedbackCard(feedback: feedback, mealId: 'new'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('식사를 기록했어요!'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('응원 닫기'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('식사를 기록했어요!'), findsNothing);
+    },
+  );
+
   FoodSelection withEvidence(_Server server) => FoodSelection(
     server.selection.food,
     100,

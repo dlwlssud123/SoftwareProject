@@ -11,6 +11,7 @@ import 'core/network/api_config.dart';
 import 'data/recipe_api.dart';
 import 'data/demo_repository.dart';
 import 'services/settings.dart';
+import 'services/meal_feedback.dart';
 import 'services/account.dart';
 import 'data/auth_api.dart';
 import 'data/profile_api.dart';
@@ -152,6 +153,12 @@ Future<void> main() async {
               account,
               const FlutterSecureStorage(),
               serverOrigin: server!.origin,
+              feedback: MealFeedback(
+                account,
+                settings,
+                const FlutterSecureStorage(),
+                serverOrigin: server.origin,
+              ),
             ),
     ),
   );
