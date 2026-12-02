@@ -249,3 +249,12 @@ Remove-Item Env:RUN_DB_TESTS
 ## 복지 RAG 연결
 
 `POST /api/v1/ai/welfare-chat`와 앱의 복지 물어보기는 기존 데이터팀 KURE-v1 규약·게시 지문 뷰·검색 SQL을 사용한다. 일반 `/ai/chat`의 복지 RAG 미연결 설명은 일반 대화 경로에 해당하며, 근거 답변은 새 복지 전용 경로에서 제공한다. API에 torch를 추가하지 않고 별도 임베딩 서비스에 질문 벡터를 요청한다. 근거·출처 번호·갱신 충돌·공급자 실패 처리와 활성화 절차는 [복지 RAG 안내](../../docs/data/welfare_rag_api.md)를 따른다. 기존 인덱스·서비스가 준비되기 전에는 기본 비활성이며 실운영 완료를 의미하지 않는다.
+
+
+## 관리자 원천 품질 검토
+
+`20261202_01` 마이그레이션 후 관리자 인증으로 `/api/v1/admin/data-quality`를 조회한다. `kind=recipe|food|welfare`, `issues_only`(기본 true), `review_status=pending|reviewed|needs_correction`, 이름 검색 `q`와 페이지를 지원한다. 상세는 `/{kind}/{entity_id}`이며 공개 원천에서 파싱한 내용과 품질 항목을 반환한다. 원본 전체 JSON·개인 식사·질문·사진은 반환하지 않는다.
+
+`POST /{kind}/{entity_id}/reviews`는 `expected_revision_id`, `expected_review_version`(미검토 0), `status=reviewed|needs_correction`, 필수 `note`(공백 제외 1~2000자)를 받아 201로 새 검토를 추가한다. 부모 자료 행 잠금과 판본/검토 버전 확인으로 경합을 감지하며 변경된 경우 409다. 원천 품질·공개 상태를 바꾸거나 과거 검토를 수정하지 않는다. 응답이 끊긴 경우 상세/이력을 다시 조회해 결과를 확인한 뒤 후속 기록을 결정한다. 자동 재전송하지 않는다.
+
+현재 판본의 이력은 `GET /{kind}/{entity_id}/reviews?revision_id=...&limit=20&offset=0`이다. 다른 활성 판본으로 바뀐 경우 이력 요청도 409로 알려 판본 혼합을 막는다. 새로운 원천 판본에는 기존 검토를 승계하지 않는다. 감사 기록은 검토자 계정 삭제 시 식별자를 비우고 유지하며 삭제된 판본 참조나 다중 대상 기록은 FK/제약으로 거부한다. 모든 경로는 관리자 권한과 no-store 정책을 따른다.

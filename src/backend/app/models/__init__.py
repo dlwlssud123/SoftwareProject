@@ -28,6 +28,7 @@ from app.models.public_data import (  # noqa: F401
     RecipeRevision,
     RecipeStep,
 )
+from app.models.quality import DataQualityReview  # noqa: F401
 from app.models.recipe_nutrition import (  # noqa: F401
     RecipeComputedNutrition,
     RecipeIngredientFood,

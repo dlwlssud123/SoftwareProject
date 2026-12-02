@@ -5,7 +5,7 @@ import UsageDashboard from './components/UsageDashboard'
 import Guides from './components/Guides'
 import TopicRequests from './components/TopicRequests'
 import CommunityReports from './components/CommunityReports'
-import StatusMessage from './components/StatusMessage'
+import QualityReviews from './components/QualityReviews'
 import type { AdminConnection } from './components/AccessBoundary'
 
 const pages = {
@@ -49,11 +49,16 @@ export default function App({ connection }: { connection: AdminConnection }) {
   const [guideDirty, setGuideDirty] = useState(false)
   const [topicDirty, setTopicDirty] = useState(false)
   const [communityDirty, setCommunityDirty] = useState(false)
+  const [qualityDirty, setQualityDirty] = useState(false)
 
   useEffect(() => {
     const update = () => {
       const target = readPage()
       if (target === page) return
+      if (qualityDirty && !window.confirm('저장하지 않은 검토 메모를 버리고 이동할까요?')) {
+        window.history.replaceState(null, '', `#${page}`)
+        return
+      }
       if (communityDirty && !window.confirm('저장하지 않은 신고 처리 내용을 버리고 이동할까요?')) {
         window.history.replaceState(null, '', `#${page}`)
         return
@@ -70,7 +75,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
     }
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
-  }, [page, guideDirty, topicDirty, communityDirty])
+  }, [page, guideDirty, topicDirty, communityDirty, qualityDirty])
 
   useEffect(() => {
     document.title = `${pages[page].title} | ValueFlow`
@@ -102,6 +107,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
             <h2>{pages[page].title}</h2>
           </div>
           <button className="secondary-button" disabled={leaving} onClick={async () => {
+            if (qualityDirty && !window.confirm('저장하지 않은 검토 메모를 버리고 로그아웃할까요?')) return
             if (communityDirty && !window.confirm('저장하지 않은 신고 처리 내용을 버리고 로그아웃할까요?')) return
             if (guideDirty && !window.confirm('저장하지 않은 가이드 변경을 버리고 로그아웃할까요?')) return
             if (topicDirty && !window.confirm('저장하지 않은 답변을 버리고 로그아웃할까요?')) return
@@ -112,7 +118,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
 
         <p className="notice">
           서버에서 확인한 관리자 세션으로 접속했습니다. 수집 현황은 실제 API를 사용합니다.
-          생활 가이드 검수·게시와 주제 요청 답변을 서버에 반영하며, 품질 검토 화면 연결은 준비 중입니다.
+          생활 가이드 검수·게시, 주제 요청 답변과 원천 데이터 품질 검토를 서버에 기록합니다.
         </p>
 
         {page === 'overview' ? (
@@ -128,11 +134,7 @@ export default function App({ connection }: { connection: AdminConnection }) {
               ))}
           </div>
         ) : page === 'usage' ? <UsageDashboard key={connection.session.token} connection={connection} /> : page === 'community' ? <CommunityReports key={connection.session.token} connection={connection} onDirtyChange={setCommunityDirty} /> : page === 'collections' ? <Collections connection={connection} /> : page === 'contents' ? <Guides connection={connection} onDirtyChange={setGuideDirty} /> : page === 'requests' ? <TopicRequests key={connection.session.userId} connection={connection} onDirtyChange={setTopicDirty} /> : (
-          <section className="card">
-            <h3>{pages[page].title}</h3>
-            <p>{pages[page].description}</p>
-            <StatusMessage status="disconnected" />
-          </section>
+          <QualityReviews key={connection.session.token} connection={connection} onDirtyChange={setQualityDirty} />
         )}
       </main>
     </div>
