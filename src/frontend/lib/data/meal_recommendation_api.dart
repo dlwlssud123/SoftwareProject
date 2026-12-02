@@ -13,18 +13,23 @@ class MealRecommendationApi {
   final ApiClient _client;
   final GuestSession _session;
 
-  Future<MealRecommendations> recommend(UserProfile profile, MealTime time) =>
-      _session.request((token) => _recommend(profile, time, token));
+  Future<MealRecommendations> recommend(
+    UserProfile profile,
+    MealTime time, {
+    int? limit,
+  }) => _session.request((token) => _recommend(profile, time, token, limit));
 
   Future<MealRecommendations> _recommend(
     UserProfile profile,
     MealTime time,
     String token,
+    int? limit,
   ) => _client.post(
     '/api/v1/meal/recommendations',
     token: token,
     body: {
       'meal_time': time.name,
+      'limit': ?limit,
       'soft_food': profile.softFood,
       if (profile.simpleCooking) 'simple_cooking': true,
       if (profile.preferredIngredients.isNotEmpty)

@@ -171,6 +171,8 @@ class _MealScreenState extends State<MealScreen> {
                   library: library,
                   recipes: recipes,
                   settings: settings,
+                  repository: repository,
+                  recommendations: _mealApi,
                 ),
               ),
             ),

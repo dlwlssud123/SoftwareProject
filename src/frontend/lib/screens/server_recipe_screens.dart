@@ -4,12 +4,14 @@ import '../core/network/api_exception.dart';
 import '../data/recipe_api.dart';
 import '../data/recipe_library_api.dart';
 import '../models/recipe_record.dart';
+import '../models/share_content.dart';
 import '../services/settings.dart';
 import '../theme.dart';
 import '../widgets/async_state_view.dart';
 import '../widgets/common.dart';
 import '../widgets/recipe_actions.dart';
 import 'recommendation_results.dart';
+import 'share_preview_screen.dart';
 
 const _recipeColor = Color(0xFFB85A00);
 
@@ -289,6 +291,12 @@ class _RecipeBody extends StatelessWidget {
           const SizedBox(height: 22),
         ],
         Text(recipe.name, style: Theme.of(context).textTheme.headlineSmall),
+        OutlinedButton.icon(
+          key: const Key('recipe-share'),
+          onPressed: () => previewShare(context, ShareContent.recipe(recipe)),
+          icon: const Icon(Icons.share_outlined),
+          label: const Text('레시피 공유하기'),
+        ),
         if (library case final api?)
           RecipeActions(
             api: api,

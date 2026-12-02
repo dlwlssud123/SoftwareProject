@@ -9,11 +9,13 @@ class AppSettings extends ChangeNotifier {
     this.voice = true,
     this.persist = false,
     this.usageSharing = false,
+    this.characterFeedback = true,
     this.mealPreferences,
   });
   double textScale;
   bool voice;
   bool usageSharing;
+  bool characterFeedback;
   final bool persist;
   List<String>? mealPreferences;
   FlutterTts? _tts;
@@ -25,6 +27,7 @@ class AppSettings extends ChangeNotifier {
       voice: prefs.getBool('voice') ?? true,
       persist: true,
       usageSharing: prefs.getBool('usageSharingV1') ?? false,
+      characterFeedback: prefs.getBool('characterFeedbackV1') ?? true,
       mealPreferences: prefs.getStringList('mealPreferences'),
     );
   }
@@ -38,6 +41,18 @@ class AppSettings extends ChangeNotifier {
       if (!saved) throw StateError('Could not save meal preferences');
     }
     mealPreferences = value;
+  }
+
+  Future<void> setCharacterFeedback(bool value) async {
+    if (persist) {
+      final saved = await (await SharedPreferences.getInstance()).setBool(
+        'characterFeedbackV1',
+        value,
+      );
+      if (!saved) throw StateError('Could not save character preference');
+    }
+    characterFeedback = value;
+    notifyListeners();
   }
 
   Future<void> setUsageSharing(bool value) async {
