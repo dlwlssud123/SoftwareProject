@@ -345,7 +345,7 @@ def test_concurrent_first_moderation_action_has_one_winner(admin_db, tmp_path):
     entity = selected(env, "facility")
     key = entity.id
     content = get(env, "facility", key)
-    schema = env.connection.scalar(text("SELECT current_schema()"))
+    schema = env.db.scalar(text("SELECT current_schema()"))
     env.db.commit()
     barrier = Barrier(2)
 
@@ -438,7 +438,7 @@ def test_refresh_parent_lock_prevents_publishing_stale_admin_snapshot(
     reviewing = data(act(env, current, "submit"))
     approved = data(act(env, reviewing, "approve"))
     published = data(act(env, approved, "publish"))
-    schema = env.connection.scalar(text("SELECT current_schema()"))
+    schema = env.db.scalar(text("SELECT current_schema()"))
     env.db.commit()
     import_meal_facilities.apply_import(
         env.db,
@@ -492,6 +492,9 @@ def test_refresh_parent_lock_prevents_publishing_stale_admin_snapshot(
             assert not task.done()
         finally:
             env.db.commit()
+            # Release an external fixture transaction too, even if an assertion above fails.
+            # A Session bound to an externally begun Connection does not own its commit.
+            env.connection.commit()
         response = task.result(timeout=15)
     assert response.status_code == 409, response.text
     env.db.expire_all()
