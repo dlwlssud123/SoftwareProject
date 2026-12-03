@@ -28,6 +28,18 @@ trap cleanup EXIT
 bash "$scripts/first-start.sh" "$root" "$archive" "$image" "$revision"
 compose=(docker compose --project-name "$VALUEFLOW_PROJECT" --project-directory "$root" --env-file "$root/.env" --file "$root/compose.yaml")
 original=$(docker image inspect --format '{{.Id}}' "$image")
+# Opt in only inside this disposable project. Fixture keys never call upstream
+# services: no retry request is enqueued during deployment lifecycle checks.
+printf '\nDATA_RETRY_ENABLED=true\nDATA_GO_KR_SERVICE_KEY=fixture-key\n' >> "$root/.env"
+bash "$scripts/retry-worker.sh" "$root" start
+worker=$(docker ps --quiet --filter "label=com.docker.compose.project=$VALUEFLOW_PROJECT" --filter label=com.docker.compose.service=retry-worker)
+[[ -n "$worker" ]]
+docker image save --output "$archive" "$image"
+bash "$scripts/release.sh" "$root" "$archive" "$image" "$revision"
+replacement=$(docker ps --quiet --filter "label=com.docker.compose.project=$VALUEFLOW_PROJECT" --filter label=com.docker.compose.service=retry-worker)
+[[ -n "$replacement" && "$replacement" != "$worker" ]]
+[[ $(docker inspect --format '{{.Image}}' "$replacement") == "$original" ]]
+worker="$replacement"
 "${compose[@]}" exec -T db sh -eu -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "INSERT INTO users (id, role) VALUES ('\''11111111-1111-1111-1111-111111111111'\'', '\''user'\'');"'
 
 before=$(sha256sum "$root/.env")
@@ -46,7 +58,10 @@ fi
 container=$("${compose[@]}" ps --quiet api)
 [[ $(docker inspect --format '{{.Image}}' "$container") == "$original" ]]
 [[ $(docker inspect --format '{{.State.Health.Status}}' "$container") == healthy ]]
+replacement=$(docker ps --quiet --filter "label=com.docker.compose.project=$VALUEFLOW_PROJECT" --filter label=com.docker.compose.service=retry-worker)
+[[ -n "$replacement" && "$replacement" != "$worker" ]]
+[[ $(docker inspect --format '{{.Image}}' "$replacement") == "$original" ]]
 count=$("${compose[@]}" exec -T db sh -eu -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM users WHERE id = '\''11111111-1111-1111-1111-111111111111'\'';"')
 [[ "$count" == 1 ]]
 [[ -n $(find "$root/backups" -name '*.dump' -size +0c -print -quit) ]]
-echo 'Release integration passed: first deployment, backup, revision rejection, failed-release rollback, persistent data.'
+echo 'Release integration passed: first deployment, backup, revision rejection, failed-release rollback, persistent data, retry-worker upgrade and recovery.'

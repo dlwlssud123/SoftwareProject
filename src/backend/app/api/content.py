@@ -38,6 +38,7 @@ from app.services.content_catalog import (
     matching_facilities,
     nearby_facilities,
 )
+from app.services.source_review import visible, visible_expression
 
 router = APIRouter(
     tags=["content"],
@@ -69,8 +70,8 @@ def _page(db, stmt, query, order, record_type):
     )
 
 
-def _seasonal(food: SeasonalFood | None) -> SeasonalFood:
-    if food is None or not food.is_published or food.detail_status != "ok":
+def _seasonal(db, food: SeasonalFood | None) -> SeasonalFood:
+    if food is None or not visible(db, "seasonal", food) or food.detail_status != "ok":
         raise _not_found()
     return food
 
@@ -98,7 +99,7 @@ def list_facilities(
 
 
 def _facility_rows(db, query):
-    stmt = select(MealFacility).where(MealFacility.is_published.is_(True))
+    stmt = select(MealFacility).where(visible_expression("facility", MealFacility))
     if query.q:
         stmt = stmt.where(
             or_(
@@ -142,10 +143,10 @@ def search_nearby_facilities(
 def get_facility(facility_id: UUID, request: Request, db: DbSession):
     try:
         row = db.get(MealFacility, facility_id)
+        if row is None or not visible(db, "facility", row):
+            raise _not_found()
     except SQLAlchemyError:
         raise _unavailable() from None
-    if row is None or not row.is_published:
-        raise _not_found()
     candidates = facility_candidates([row], datetime.now(KST).date())
     if not candidates:
         raise _not_found()
@@ -160,7 +161,7 @@ def list_seasonal(
 ):
     month = query.month or datetime.now(KST).month
     stmt = select(SeasonalFood).where(
-        SeasonalFood.is_published.is_(True),
+        visible_expression("seasonal", SeasonalFood),
         SeasonalFood.detail_status == "ok",
         SeasonalFood.month == month,
     )
@@ -182,7 +183,7 @@ def list_seasonal(
 )
 def get_seasonal(food_id: UUID, request: Request, db: DbSession):
     try:
-        row = _seasonal(db.get(SeasonalFood, food_id))
+        row = _seasonal(db, db.get(SeasonalFood, food_id))
     except SQLAlchemyError:
         raise _unavailable() from None
     return SuccessResponse(
@@ -203,7 +204,7 @@ def list_seasonal_recipes(
     db: DbSession,
 ):
     try:
-        _seasonal(db.get(SeasonalFood, food_id))
+        _seasonal(db, db.get(SeasonalFood, food_id))
         stmt = (
             active_recipes()
             .join(
@@ -214,7 +215,7 @@ def list_seasonal_recipes(
             .join(SeasonalFood, SeasonalFood.id == SeasonalRecipeLink.seasonal_food_id)
             .where(
                 SeasonalFood.id == food_id,
-                SeasonalFood.is_published.is_(True),
+                visible_expression("seasonal", SeasonalFood),
                 SeasonalFood.detail_status == "ok",
             )
         )

@@ -111,6 +111,62 @@ class RecipeLibraryApi {
         ),
       );
 
+  Future<void> putDay(
+    DateTime date,
+    Map<MealSlot, RecipeChoice> choices, {
+    required Map<MealSlot, PlanEntry> previous,
+  }) => _session.request(
+    (token) => _client.put<void>(
+      '$_plans/${_date(date)}',
+      token: token,
+      body: {
+        'items': [
+          for (final entry in choices.entries)
+            {
+              'meal_slot': entry.key.name,
+              'recipe_id': entry.value.id,
+              'recipe_revision_id': entry.value.revisionId,
+            },
+        ],
+        'expected_items': [
+          for (final entry in previous.entries)
+            if (const [
+              MealSlot.breakfast,
+              MealSlot.lunch,
+              MealSlot.dinner,
+            ].contains(entry.key))
+              {
+                'meal_slot': entry.key.name,
+                'recipe_revision_id': entry.value.recipe.revisionId,
+              },
+        ],
+      },
+      parse: (body) => _read(body, (data) {
+        if (data['plan_date'] != _date(date) || data['items'] is! List) {
+          throw const FormatException('Invalid saved daily plan');
+        }
+        final actual = <MealSlot, String>{};
+        for (final row
+            in (data['items'] as List).cast<Map<String, dynamic>>()) {
+          final slot = MealSlot.values.byName(row['meal_slot'] as String);
+          if (slot == MealSlot.snack || slot == MealSlot.special) continue;
+          if (actual.containsKey(slot)) {
+            throw const FormatException('Duplicate meal slot');
+          }
+          actual[slot] = row['recipe_revision_id'] as String;
+        }
+        if (actual.length != choices.length ||
+            choices.entries.any(
+              (entry) => actual[entry.key] != entry.value.revisionId,
+            )) {
+          throw const FormatException(
+            'Saved daily plan does not match the preview',
+          );
+        }
+      }),
+    ),
+  );
+
   Future<void> removeMeal(DateTime date, MealSlot slot) => _session.request(
     (token) =>
         _client.delete('$_plans/${_date(date)}/${slot.name}', token: token),

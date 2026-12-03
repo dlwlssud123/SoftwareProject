@@ -11,6 +11,7 @@ from app.jobs.import_public_data import RECIPE_PROVIDER
 from app.models import MealPlanEntry, Recipe, RecipeRevision, ShoppingCheck
 from app.schemas.common import ErrorResponse, build_meta
 from app.schemas.meal_plan import (
+    DailyMealPlanSave,
     DayMealPlan,
     MealPlanResponse,
     MealPlanSave,
@@ -80,6 +81,113 @@ def get_meal_plan(
         ),
         meta=build_meta(request),
     )
+
+
+@router.put(
+    "/{plan_date}",
+    response_model=MealPlanResponse,
+    responses={code: {"model": ErrorResponse} for code in (404, 409)},
+)
+def save_daily_plan(
+    plan_date: PlanDate,
+    payload: DailyMealPlanSave,
+    request: Request,
+    response: Response,
+    auth: CurrentAuth,
+    db: DbSession,
+):
+    """Confirm the three main meals atomically; leave snacks and special meals alone."""
+    daily_slots = (MealSlot.breakfast, MealSlot.lunch, MealSlot.dinner)
+    expected = {
+        item.meal_slot: item.recipe_revision_id for item in payload.expected_items
+    }
+    desired = {item.meal_slot: item.recipe_revision_id for item in payload.items}
+    try:
+        lock_plan_owner(db, auth.user.id)
+        current = dict(
+            db.execute(
+                select(MealPlanEntry.meal_slot, MealPlanEntry.recipe_revision_id).where(
+                    MealPlanEntry.user_id == auth.user.id,
+                    MealPlanEntry.plan_date == plan_date,
+                    MealPlanEntry.meal_slot.in_(daily_slots),
+                )
+            ).all()
+        )
+        # A lost response may be retried without overwriting a later, different edit.
+        if current != expected and current != desired:
+            raise AppError(
+                409,
+                "MEAL_PLAN_CHANGED",
+                "저장된 식단이 바뀌었어요. 최신 식단을 확인한 뒤 다시 저장해 주세요.",
+            )
+        source_ids = {item.recipe_id for item in payload.items}
+        active = {
+            source_id: revision_id
+            for source_id, revision_id in db.execute(
+                select(Recipe.source_id, RecipeRevision.id)
+                .join(RecipeRevision, Recipe.active_revision_id == RecipeRevision.id)
+                .where(
+                    Recipe.provider == RECIPE_PROVIDER,
+                    Recipe.source_id.in_(source_ids),
+                    RecipeRevision.quality_status != "hold",
+                )
+                .order_by(Recipe.id)
+                .with_for_update(read=True, of=Recipe)
+            )
+        }
+        for item in payload.items:
+            if item.recipe_id not in active:
+                raise AppError(
+                    404, "RECIPE_NOT_FOUND", "저장할 레시피를 찾을 수 없습니다."
+                )
+            if active[item.recipe_id] != item.recipe_revision_id:
+                raise AppError(
+                    409,
+                    "RECIPE_REVISION_CHANGED",
+                    "레시피가 갱신됐어요. 새 내용을 확인하고 다시 저장해 주세요.",
+                )
+        db.execute(
+            delete(MealPlanEntry).where(
+                MealPlanEntry.user_id == auth.user.id,
+                MealPlanEntry.plan_date == plan_date,
+                MealPlanEntry.meal_slot.in_(daily_slots),
+            )
+        )
+        for item in payload.items:
+            db.add(
+                MealPlanEntry(
+                    user_id=auth.user.id,
+                    plan_date=plan_date,
+                    meal_slot=item.meal_slot,
+                    recipe_revision_id=item.recipe_revision_id,
+                )
+            )
+        db.flush()
+        if (
+            db.scalar(
+                select(MealPlanEntry.id)
+                .where(
+                    MealPlanEntry.user_id == auth.user.id,
+                    MealPlanEntry.plan_date == plan_date,
+                )
+                .limit(1)
+            )
+            is None
+        ):
+            db.execute(
+                delete(ShoppingCheck).where(
+                    ShoppingCheck.user_id == auth.user.id,
+                    ShoppingCheck.plan_date == plan_date,
+                )
+            )
+        db.commit()
+    except AppError:
+        db.rollback()
+        raise
+    except SQLAlchemyError:
+        db.rollback()
+        raise _unavailable() from None
+    return get_meal_plan(plan_date, request, response, auth, db)
 
 
 @router.put(
