@@ -79,10 +79,19 @@ if [[ -z "$("${rag_compose[@]}" ps --status running --quiet embedding)" ]]; then
   echo "RAG index: not rebuilt (embedding service is not running)"
   exit 0
 fi
+# The embedding image is built by hand and keeps the agetech_data it was built with (2026-11-26).
+# Index with the data package of the deployed API image (current main) instead, mounted read-only
+# over the baked copy: the embedding image only supplies torch and the model.
+code="$root/.state/rag-code"
+rm -rf -- "$code"
+mkdir -p -- "$code"
+"${api_run[@]}" tar -C /opt/valueflow/src/data -cf - agetech_data | tar -C "$code" -xf - \
+  || { echo "RAG index: failed (copy_code)"; exit 4; }
 embed_run=("${rag_compose[@]}" run --rm --no-deps -T
   --user "$(id -u):$(id -g)"
   --env HOME=/tmp --env HF_HUB_OFFLINE=1
   --volume "$root/data:/opt/valueflow/data:rw"
+  --volume "$code/agetech_data:/opt/valueflow/src/data/agetech_data:ro"
   embedding)
 rag_steps=(
   "rag_index:embed:python -m agetech_data.rag.index --threads 2 --batch-size 8"

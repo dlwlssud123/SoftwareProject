@@ -13,6 +13,7 @@ printf '%s\\n' "$*" >> "$DOCKER_LOG"
 case "$*" in
   *" ps --quiet db") echo db-container ;;
   *" ps --status running --quiet embedding") [[ -n "${EMBED_RUNNING:-}" ]] && echo embed-container ;;
+  *" tar -C /opt/valueflow/src/data -cf - agetech_data") tar -C "$STUB_SRC" -cf - agetech_data ;;
 esac
 if [[ -n "${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then
   exit 1
@@ -38,6 +39,7 @@ class RefreshScriptTest(unittest.TestCase):
             **os.environ,
             "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
             "DOCKER_LOG": str(base / "docker.log"),
+            "STUB_SRC": str(base / "src"),
             **extra,
         }
         return subprocess.run(
@@ -63,6 +65,9 @@ class RefreshScriptTest(unittest.TestCase):
         (base / "bin").mkdir()
         (base / "bin/docker").write_text(STUB_DOCKER)
         (base / "bin/docker").chmod(0o755)
+        # the data package inside the API image (copied out for the embedding container)
+        (base / "src/agetech_data").mkdir(parents=True)
+        (base / "src/agetech_data/__init__.py").write_text("")
         return base, root
 
     def test_rag_index_is_built_in_embedding_image_and_loaded_from_api(self):
@@ -76,13 +81,23 @@ class RefreshScriptTest(unittest.TestCase):
             log = (base / "docker.log").read_text().splitlines()
             refresh = next(i for i, line in enumerate(log) if "daily_refresh" in line)
             steps = [line for line in log[refresh + 1 :] if " run " in line]
-            self.assertEqual(len(steps), 4)
-            index, export, load, verify = steps
+            self.assertEqual(len(steps), 5)
+            copy, index, export, load, verify = steps
+            # the API image's data package (current main), not the one baked into the embedding image
+            self.assertTrue(
+                copy.endswith("api tar -C /opt/valueflow/src/data -cf - agetech_data")
+            )
+            self.assertTrue(
+                (root / ".state/rag-code/agetech_data/__init__.py").is_file()
+            )
             for line in (index, export):
                 self.assertIn(f"--file {root}/compose.yaml --profile rag run", line)
                 self.assertIn("--env HOME=/tmp --env HF_HUB_OFFLINE=1", line)
                 self.assertIn(
-                    f"--volume {root}/data:/opt/valueflow/data:rw embedding", line
+                    f"--volume {root}/data:/opt/valueflow/data:rw "
+                    f"--volume {root}/.state/rag-code/agetech_data:"
+                    "/opt/valueflow/src/data/agetech_data:ro embedding",
+                    line,
                 )
                 # the embedding container gets no public-data keys or refresh override
                 self.assertNotIn("refresh.compose.yaml", line)
@@ -126,6 +141,12 @@ class RefreshScriptTest(unittest.TestCase):
                 {},
                 0,
                 "RAG index: not rebuilt (embedding service is not running)",
+            ),
+            (
+                ("--welfare-only",),
+                {"EMBED_RUNNING": "1", "FAIL_ON": "tar -C /opt/valueflow/src/data"},
+                4,
+                "RAG index: failed (copy_code)",
             ),
             (
                 ("--welfare-only",),
