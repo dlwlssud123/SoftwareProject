@@ -6,10 +6,10 @@
 |---|---|
 | 영양DB | 식품의약품안전처_식품영양성분DB정보 (03 판본) |
 | 수집 조건 | `DB_CLASS_NM=품목대표` |
-| 수집 시각(UTC) | 2026-11-12T18:04:24+00:00 |
+| 수집 시각(UTC) | 2026-11-27T16:17:54+00:00 |
 | 수집 건수 | 9235 / totalCount 9235 |
-| 원본 파일 | `data/raw/nutrition/foodntr_v03_representative.json` (gitignore) sha256 `90bae8f5ece485d0…` |
-| 레시피 입력 | `src/frontend/assets/data/recipes.json` sha256 `d5db8e9435fe6679…` |
+| 원본 파일 | `data/raw/nutrition/foodntr_v03_representative.json` (gitignore) sha256 `2c351d87218d6e86…` |
+| 레시피 입력 | `src/frontend/assets/data/recipes.json` sha256 `4dd705056b8a1646…` |
 | 가공 결과 | `data/processed/foods_v03.json`, `data/processed/recipe_ingredient_nutrition.json` (gitignore) |
 
 레시피 보완: `src/frontend/assets/data/recipe_corrections.json` sha256 `d7ea0a837e0e5b02…`, 적용 항목 6건. 원본 해시와 보완 목록 해시를 함께 보존합니다.
