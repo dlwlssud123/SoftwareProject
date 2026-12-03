@@ -53,6 +53,10 @@ class RecipeListQuery(PageQuery):
     category: str | None = Field(default=None, min_length=1, max_length=50)
     cooking_method: str | None = Field(default=None, min_length=1, max_length=50)
     exclude_allergens: list[Allergen] = Field(default_factory=list, max_length=19)
+    meal_group: (
+        Literal["rice", "soup", "noodles", "protein", "side", "dessert"] | None
+    ) = None
+    meal_time: Literal["breakfast", "lunch", "dinner", "snack"] | None = None
 
 
 IngredientPreference = Annotated[

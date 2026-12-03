@@ -56,11 +56,6 @@ class RecommendationResults extends StatelessWidget {
               )
               .toList()
         : const <RecipeMatch>[];
-    final otherMeals = hasCookingPreference
-        ? meals.where(
-            (match) => match.softMatch != true && match.simpleMatch != true,
-          )
-        : meals;
     return Scaffold(
       key: Key(welfare ? 'welfare-results' : 'recipe-results'),
       appBar: AppBar(title: Text(welfare ? '복지 추천 결과' : '식단 추천 결과')),
@@ -161,18 +156,7 @@ class RecommendationResults extends StatelessWidget {
           ],
           if (hasCookingPreference && preferredMeals.isEmpty)
             const Notice('선택한 조리 조건에 맞는 메뉴를 찾지 못했어요.'),
-          if (preferredMeals.isNotEmpty) const SectionTitle('조리 조건을 반영한 메뉴'),
-          for (final match in preferredMeals)
-            _RecipeCard(
-              match: match,
-              time: time,
-              library: library,
-              settings: settings,
-              showAllergyNotice: hasAllergyFilter,
-            ),
-          if (hasCookingPreference && otherMeals.isNotEmpty)
-            const SectionTitle('다른 추천 메뉴'),
-          for (final match in otherMeals)
+          for (final match in meals)
             _RecipeCard(
               match: match,
               time: time,

@@ -20,6 +20,11 @@ from app.schemas.catalog import (
     RecipeRecord,
 )
 from app.schemas.common import ErrorResponse, build_meta
+from app.services.recipe_suitability import (
+    familiar_home_meal,
+    meal_priority,
+    recipe_group,
+)
 
 router = APIRouter(
     prefix="/recipes",
@@ -105,13 +110,24 @@ def list_recipes(
         stmt = stmt.where(RecipeRevision.method == query.cooking_method)
     ordered = stmt.order_by(Recipe.source_id)
     try:
-        if query.exclude_allergens:
+        if query.exclude_allergens or query.meal_group or query.meal_time:
             excluded = set(query.exclude_allergens)
             matches = [
                 record
                 for row in db.execute(ordered)
-                if matches_allergies(record := recipe_record(*row), excluded)
+                if (record := recipe_record(*row))
+                and (not excluded or matches_allergies(record, excluded))
+                and (not query.meal_group or recipe_group(record) == query.meal_group)
             ]
+            if query.meal_time:
+                matches.sort(
+                    key=lambda record: (
+                        meal_priority(record, query.meal_time),
+                        not familiar_home_meal(record),
+                        record.name,
+                        record.recipe_id,
+                    )
+                )
             total = len(matches)
             items = matches[query.offset : query.offset + query.limit]
         else:

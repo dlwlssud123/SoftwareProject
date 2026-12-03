@@ -43,6 +43,8 @@ class RecipeApi {
     int limit = 20,
     int offset = 0,
     String? query,
+    String? mealGroup,
+    String? mealTime,
     Set<String> excludeAllergens = const {},
   }) {
     final keyword = query?.trim();
@@ -52,6 +54,8 @@ class RecipeApi {
         'limit': limit,
         'offset': offset,
         if (keyword != null && keyword.isNotEmpty) 'q': keyword,
+        'meal_group': ?mealGroup,
+        'meal_time': ?mealTime,
         // 계약: ?exclude_allergens=알류&exclude_allergens=우유 처럼 같은 키 반복
         if (excludeAllergens.isNotEmpty)
           'exclude_allergens': ListParam<String>([

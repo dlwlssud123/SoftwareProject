@@ -1,5 +1,6 @@
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta, timezone
+from uuid import uuid4
 
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import select
@@ -162,6 +163,7 @@ def recommend_meal(
             seasonal,
             recently_featured,
             recently_eaten_revisions,
+            variation_seed=uuid4().hex,
         )
         items = [
             RecipeRecommendation(
@@ -213,6 +215,24 @@ def recommend_meal(
             evaluated_at=now,
             rules_version=RULES_VERSION,
             warnings=[
+                *(
+                    [
+                        "조건에 맞는 메뉴가 적어 일부만 추천했어요. 제외 조건은 그대로 적용했어요."
+                    ]
+                    if len(items) < payload.limit
+                    else []
+                ),
+                *(
+                    [
+                        "간단한 한 끼 조건에 맞는 메뉴가 부족해 다른 식사 메뉴도 함께 보여드려요."
+                    ]
+                    if payload.simple_cooking
+                    and any(
+                        "simple_cooking" not in item.matched_preferences
+                        for item in items
+                    )
+                    else []
+                ),
                 *(
                     [
                         "건강 조건은 재료로 계산한 영양을 같은 열량 기준으로 비교해요. 한 끼에 드시는 양은 알 수 없어 참고용이에요."

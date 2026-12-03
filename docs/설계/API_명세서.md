@@ -195,7 +195,7 @@ DB 실패 응답은 1.2절 예시와 같다. DB 연결 제한 시간은 현재 5
 
 ### 식단 추천
 
-`POST /api/v1/meal/recommendations`에는 게스트 또는 사용자 Bearer 세션이 필요하다. 현재 공개된 레시피에 요청과 계정의 제외 조건을 먼저 적용하고, 부드러운 음식·간단한 조리를 선택하면 일치한 조리 조건 수가 많은 메뉴를 우선한다. 그 안에서 선호 재료, 시간대, 최근 섭취·추천 이력, 메뉴 유형 다양성 등을 반영한다. `items[].matched_preferences`는 해당 메뉴가 충족한 `soft_food`·`simple_cooking`을 알려 준다. 죽·미음, 일부 찜, 갈거나 으깨서 거른 수프를 부드러운 조리로 분류한다. 간단한 조리는 재료 1~6개와 누락 없는 조리 단계 1~4개를 기준으로 한다. 건강 조건은 재료로 계산한 영양의 분량과 상관없는 값(`computed_nutrition.density` — 고혈압은 1,000 kcal당 나트륨 `sodium_mg_per_1000kcal`, 당뇨는 열량 중 탄수화물 비율 `carbohydrate_energy_pct`, [영양 정의서](../data/food_nutrition_contract.md) 3.2)으로 후보끼리 비교해, 후보 중앙값보다 낮은 메뉴에 가산하고 이유를 붙인다(`meal-rules-5`). 값이 없는 레시피(매핑 전·일부 재료만 계산)는 비교에서 뺀다. 원천 1인분 표기값(`nutrition`)은 몇 인분 기준인지 근거가 없어 쓰지 않는다.
+`POST /api/v1/meal/recommendations`에는 게스트 또는 사용자 Bearer 세션이 필요하다. 제외 재료·알레르기와 식사 적합성을 먼저 적용한다. 아침·점심·저녁에는 후식·채소 반찬만을 한 끼로 추천하지 않으며, 아침에는 매운 분식·튀김을 제외하고 죽·국을 우선한다. 국·고기 요리에는 밥과 함께 먹는 메뉴라는 이유를 표시한다. 익숙한 가정식 2개와 새로운 메뉴 1개를 순서대로 구성하되 해당 종류의 후보가 없으면 다른 적합한 메뉴로 채운다. 선호 재료 1종당 6점(최대 2종), 간단한 조리 4점, 부드러운 조리 3점, 익숙한 메뉴 2점에 시간대 우선순위를 반영한다. 최근 추천의 같은 이름·ID는 새 후보가 있을 때 뒤로 보내며 동점은 요청별로 순환한다. `items[].matched_preferences`는 해당 메뉴가 충족한 `soft_food`·`simple_cooking`을 알려 준다. 간단한 조리는 익숙한 밥·죽·면·국 중 접근하기 쉬운 재료 1~10개, 누락 없는 단계 1~6개를 기준으로 하며 튀김·오븐·숙성 등 복잡한 과정은 제외한다. 이는 실제 조리시간이나 영양적으로 완전한 한 끼를 보장하는 판정이 아니다. 건강 조건은 `computed_nutrition.density`의 후보 중앙값보다 낮은 값에만 가산한다(고혈압: `sodium_mg_per_1000kcal`, 당뇨: `carbohydrate_energy_pct`). 값이 없는 레시피는 비교에서 제외하고 근거가 불명확한 원천 1인분 영양값은 비교에 쓰지 않는다. 후보 부족과 조리 조건의 부분 반영은 `warnings`로 알린다(`meal-rules-6`).
 
 요청의 `preferred_ingredients`는 저장 프로필의 선호 재료와 함께 반영한다. `simple_cooking=true`이면 재료 6개 이하이고 누락된 중간 단계 없이 조리 1~4단계로 구성된 메뉴에 가점을 준다. 최근 섭취 기록은 식품 ID와 재료명으로 비교하고, 같은 시간대의 최근 2일 내 결과가 있었던 직전 2회에서 상위 3개로 제시한 메뉴는 순위를 낮춘다. 제외 조건은 항상 순위 계산 전에 적용한다.
 
@@ -432,12 +432,14 @@ DTO 구현은 `app/schemas/catalog.py`에 있다. 레시피 목록·상세와 �
 
 | 경로 | 요청 필드 | 성공 `data` |
 | --- | --- | --- |
-| `GET /recipes` | `limit=20`(1~100), `offset=0`(0~10000), 선택 `q`·`category`·`cooking_method`·반복 `exclude_allergens` | `items[]`, `limit`, `offset`, `total` |
+| `GET /recipes` | `limit=20`(1~100), `offset=0`(0~10000), 선택 `q`·`category`·`cooking_method`·`meal_group`·`meal_time`·반복 `exclude_allergens` | `items[]`, `limit`, `offset`, `total` |
 | `GET /recipes/{recipe_id}` | COOKRCP01 원천 ID 문자열, 예 `108` | `RecipeRecord` |
 | `POST /meal/recommendations` | 필수 `meal_time`(`breakfast/lunch/dinner/snack`), 선택 `exclude_allergens=[]`·`exclude_ingredients=[]`·`preferred_ingredients=[]`·`health_conditions=[]`·`soft_food=false`·`simple_cooking=false`·`limit=5`(1~20) | `recommendation_id`, `items[].item`·`reasons[]`·`seasonal_ingredients[]`·`matched_preferences[]`, `evaluated_at`, `rules_version`, `warnings[]` |
 | `GET /welfare` | `limit`·`offset`·선택 `q`, 선택 `scope`(`central_nationwide`/`local`, 없으면 둘 다), 선택 `region`·`district`(`district`는 `region`과 함께) | 같은 페이지 구조의 `WelfareRecord` |
 | `GET /welfare/{service_id}` | 원천 ID 문자열, 예 `WLF00000060` | `WelfareRecord` |
 | `POST /welfare/recommendations` | 필수 `age`(0~120)·`region`(1~50자), 선택 `district`·`lives_alone`·`limit=5`(1~20) | 같은 추천 구조의 `WelfareRecord` |
+
+`meal_group`은 `rice/soup/noodles/protein/side/dessert` 6개 분류다. `meal_time`은 `breakfast/lunch/dinner/snack`으로 해당 시간에 맞는 메뉴를 먼저 정렬하며 다른 종류도 직접 고를 수 있다. 검색·분류·알레르기 제외·정렬은 페이지를 나누기 전에 적용한다.
 
 모든 경로에는 `/api/v1` 접두사를 붙인다. `q`는 1~100자다. 알레르기는 데이터 계약의 19종 이름을 사용하고 앱의 `달걀`을 `알류`로 매핑한다. 배열 쿼리는 `?exclude_allergens=알류&exclude_allergens=우유`처럼 같은 키를 반복한다. JSON은 snake_case, 알 수 없는 요청 필드는 422다. 제외 재료는 항목당 1~100자·최대 30개다. 정렬은 원천 ID 오름차순을 기본으로 하고, 조회 구현 시 같은 필터의 `total`·페이지 일관성을 시험한다.
 

@@ -103,6 +103,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
               api: widget.recipes,
               settings: widget.settings,
               pickRecipe: true,
+              mealSlot: slot,
             ),
           ),
         );

@@ -1,6 +1,7 @@
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from hashlib import sha256
 from statistics import median
 from uuid import UUID
 
@@ -9,8 +10,15 @@ from agetech_data.textutil import nfc
 
 from app.schemas.catalog import RecipeRecommendationRequest, RecipeRecord, SeasonalMatch
 from app.schemas.profile import Preferences
+from app.services.recipe_suitability import (
+    familiar_home_meal,
+    meal_priority,
+    recipe_group,
+    simple_meal,
+    suitable_for_meal,
+)
 
-RULES_VERSION = "meal-rules-5"
+RULES_VERSION = "meal-rules-6"
 # Compare the portion-free values of the ingredient-based nutrition
 # (food_nutrition_contract.md 3.2). The public per-serving figures have no
 # serving basis and the ingredient lists feed different numbers of people, so
@@ -26,12 +34,6 @@ HEALTH_METRICS = {
     ),
 }
 
-TIME_CATEGORIES = {
-    "breakfast": {"밥", "국&찌개"},
-    "lunch": {"밥", "일품"},
-    "dinner": {"국&찌개", "반찬", "일품"},
-    "snack": {"후식"},
-}
 INGREDIENT_ALIASES = {"계란": "달걀"}
 
 
@@ -47,7 +49,10 @@ def _ingredient_keys(name: str) -> set[str]:
     for prefix in ("다진 ", "데친 ", "손질한 "):
         if name.startswith(prefix):
             keys.add(_key(name.removeprefix(prefix)))
-    return {INGREDIENT_ALIASES.get(key, key) for key in keys if key}
+    normalized = {INGREDIENT_ALIASES.get(key, key) for key in keys if key}
+    if normalized & {"닭가슴살", "닭다리살", "닭안심", "닭살", "닭다리", "닭"}:
+        normalized.add("닭고기")
+    return normalized
 
 
 def _preference_key(name: str) -> str:
@@ -64,6 +69,8 @@ class Candidate:
     reasons: list[str]
     soft_match: bool
     simple_match: bool
+    familiar: bool = False
+    was_featured: bool = False
 
 
 def _is_soft_menu(record: RecipeRecord) -> bool:
@@ -99,6 +106,8 @@ def recommend(
     seasonal: dict[UUID, list[SeasonalMatch]],
     recently_featured: Iterable[tuple[str, str]],
     recently_eaten_revisions: set[UUID],
+    *,
+    variation_seed: str = "",
 ) -> list[Candidate]:
     exclusions = {
         key
@@ -125,6 +134,8 @@ def recommend(
         featured_names.add(_key(name))
     pool = []
     for record in records:
+        if not suitable_for_meal(record, payload.meal_time):
+            continue
         ingredients = set().union(
             *(_ingredient_keys(item.name) for item in record.ingredients)
         )
@@ -140,10 +151,12 @@ def recommend(
         ):
             continue
         names_by_key = {
-            _preference_key(item.name): item.name for item in record.ingredients
+            key: item.name
+            for item in record.ingredients
+            for key in _ingredient_keys(item.name)
         }
         favorites = [names_by_key[key] for key in preferred if key in names_by_key]
-        time_match = category in TIME_CATEGORIES[payload.meal_time]
+        time_match = True
         recent_match = (
             record.source.revision_id in recently_eaten_revisions
             or bool(ingredients & recent)
@@ -152,13 +165,8 @@ def recommend(
         soft_match = (preferences.soft_food or payload.soft_food) and _is_soft_menu(
             record
         )
-        simple_match = (
-            payload.simple_cooking
-            and bool(record.ingredients)
-            and len(record.ingredients) <= 6
-            and 1 <= len(record.steps) <= 4
-            and not record.missing_step_nos
-        )
+        simple_match = payload.simple_cooking and simple_meal(record)
+        familiar = familiar_home_meal(record)
         reasons = []
         if exclusions:
             reasons.append("선택한 제외 재료가 재료 목록에 표시되지 않아요.")
@@ -166,6 +174,10 @@ def recommend(
             reasons.append(f"좋아하는 재료 {', '.join(favorites[:2])}가 들어 있어요.")
         if time_match:
             reasons.append("선택한 식사 시간에 맞는 메뉴 유형이에요.")
+        if recipe_group(record) in ("soup", "protein"):
+            reasons.append("밥과 함께 드실 수 있는 메뉴예요.")
+        if familiar:
+            reasons.append("익숙한 가정식 메뉴를 우선 골랐어요.")
         if soft_match:
             reasons.append("메뉴 이름과 조리법을 참고해 부드러운 요리로 골랐어요.")
         if simple_match:
@@ -174,7 +186,14 @@ def recommend(
             )
         if recent and not recent_match and ingredients:
             reasons.append("최근 식사 기록에 이름이 일치하는 메뉴나 재료가 없어요.")
-        score = 6 * min(len(favorites), 2) + 3 * int(time_match)
+        score = (
+            6 * min(len(favorites), 2)
+            + 3 * int(time_match)
+            + 4 * int(simple_match)
+            + 3 * int(soft_match)
+            + 2 * int(familiar)
+            + max(0, 4 - meal_priority(record, payload.meal_time))
+        )
         was_featured = (
             record.recipe_id in featured_ids or _key(record.name) in featured_names
         )
@@ -183,7 +202,16 @@ def recommend(
             score += 1
             reasons.append("이달의 식재료가 들어 있어요.")
         pool.append(
-            Candidate(record, category, score, reasons, soft_match, simple_match)
+            Candidate(
+                record,
+                category,
+                score,
+                reasons,
+                soft_match,
+                simple_match,
+                familiar,
+                was_featured,
+            )
         )
 
     for condition in dict.fromkeys(payload.health_conditions):
@@ -205,11 +233,21 @@ def recommend(
     used_names: set[str] = set()
     results = []
     while pool and len(results) < payload.limit:
+        # Two familiar dishes followed by one discovery, when both groups exist.
+        # All candidates have already passed meal-time and exclusion checks.
+        familiar_slot = len(results) % 3 != 2
+        eligible = [entry for entry in pool if entry.familiar == familiar_slot] or pool
+        fresh = [entry for entry in eligible if not entry.was_featured]
+        eligible = fresh or eligible
         best = min(
-            pool,
+            eligible,
             key=lambda entry: (
-                -int(entry.soft_match) - int(entry.simple_match),
                 -entry.score + 4 * used_categories[entry.category],
+                sha256(
+                    f"{variation_seed}:{entry.record.recipe_id}".encode()
+                ).hexdigest()
+                if variation_seed
+                else "",
                 int(entry.record.recipe_id),
                 entry.record.recipe_id,
             ),
@@ -220,5 +258,8 @@ def recommend(
             continue
         used_names.add(name)
         used_categories[best.category] += 1
+        if not best.familiar and payload.meal_time != "snack":
+            best.reasons.append("오늘은 이런 요리 어떠세요? 새로운 메뉴로 제안해요.")
         results.append(best)
+        pool = [entry for entry in pool if _key(entry.record.name) not in used_names]
     return results

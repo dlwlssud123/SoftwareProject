@@ -41,7 +41,7 @@ def test_recommendations_require_a_session(client):
     assert response.status_code == 401
 
 
-def test_cooking_preferences_get_priority_and_only_label_matching_recipes():
+def test_soft_food_and_simple_meal_labels_are_distinct():
     def record(recipe_id, name, method, ingredients, steps):
         row = {
             "RCP_SEQ": recipe_id,
@@ -71,17 +71,17 @@ def test_cooking_preferences_get_priority_and_only_label_matching_recipes():
         limit=6,
     )
     ranked = recommend(recipes, payload, Preferences(), [], {}, [], set())
-    assert [
-        (match.record.recipe_id, match.soft_match, match.simple_match)
+    assert {
+        match.record.recipe_id: (match.soft_match, match.simple_match)
         for match in ranked
-    ] == [
-        ("2", True, True),
-        ("6", True, True),
-        ("3", False, True),
-        ("4", True, False),
-        ("1", False, False),
-        ("5", False, False),
-    ]
+    } == {
+        "1": (False, False),  # Missing steps cannot qualify as simple.
+        "2": (True, False),  # A soft side dish is not a complete quick meal.
+        "3": (False, False),
+        "4": (True, True),  # Five steps can still make a familiar quick meal.
+        "5": (False, False),
+        "6": (True, False),
+    }
 
 
 def _with_density(recipe_id, source_sodium, sodium=None, carbohydrate=None):
@@ -203,7 +203,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
             db, prepare_import("recipes", path, corrections_path=corrections(tmp_path))
         )
         # Recipe 4 is not mapped yet, so it has no computed nutrition.
-        for source_id in ("1", "2", "3", "5", "6", "7"):
+        for source_id in ("1", "2", "3", "5", "6"):
             _computed_row(db, source_id, 300 if source_id == "1" else 1000)
         other, other_headers = guest(client)
         user, headers = guest(client)
@@ -244,7 +244,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
         data = response.json()["data"]
-        assert data["rules_version"] == "meal-rules-5"
+        assert data["rules_version"] == "meal-rules-6"
         run_id = UUID(data["recommendation_id"])
         run = db.get(RecommendationRun, run_id)
         assert run.user_id == UUID(user["user_id"])
@@ -256,8 +256,11 @@ def test_recommendations_use_own_profile_and_confirmed_history(
                 .where(RecommendationItem.run_id == run_id)
                 .order_by(RecommendationItem.rank)
             )
-        ] == [1, 2, 3]
-        assert [item["item"]["recipe_id"] for item in data["items"]] == ["7", "4", "1"]
+        ] == [1, 2]
+        assert [item["item"]["name"].replace(" ", "") for item in data["items"]] == [
+            "오이밥",
+            "쌀죽",
+        ]
         assert "좋아하는 재료 오이가 들어 있어요." in data["items"][0]["reasons"]
         assert all(
             "최근 식사 기록" not in " ".join(item["reasons"]) for item in data["items"]
@@ -266,7 +269,10 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         _log_food(db, user["user_id"], food, days_ago=1)
         db.commit()
         data = client.post(PATH, json=payload, headers=headers).json()["data"]
-        assert [item["item"]["recipe_id"] for item in data["items"]] == ["1", "4", "7"]
+        assert [item["item"]["name"].replace(" ", "") for item in data["items"]] == [
+            "쌀죽",
+            "오이밥",
+        ]
         assert any("최근 식사 기록" in reason for reason in data["items"][0]["reasons"])
         assert "2" in {
             item["item"]["recipe_id"]
@@ -335,8 +341,8 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         ] == ["1"]
         computed = by_recipe["1"]["item"]["computed_nutrition"]
         assert computed["density"]["sodium_mg_per_1000kcal"] == 300
-        assert by_recipe["4"]["item"]["computed_nutrition"] is None
-        assert "같은 열량 기준" in health["warnings"][0]
+        assert by_recipe["7"]["item"]["computed_nutrition"] is None
+        assert any("같은 열량 기준" in warning for warning in health["warnings"])
         assert by_recipe["7"]["seasonal_ingredients"][0]["name"] == "오이"
         evidence = by_recipe["7"]["seasonal_ingredients"][0]
         assert evidence["seasonal_food_id"] == str(seasonal.id)
@@ -361,7 +367,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert all(not item["seasonal_ingredients"] for item in result["items"])
 
         other_payload = {
-            "meal_time": "snack",
+            "meal_time": "dinner",
             "preferred_ingredients": ["두부"],
             "simple_cooking": True,
             "limit": 1,
@@ -372,8 +378,9 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         first_choice = first["items"][0]
         assert first_choice["item"]["recipe_id"] == "3"
         assert "좋아하는 재료 두부가 들어 있어요." in first_choice["reasons"]
-        assert "재료 1가지, 조리 1단계예요." in first_choice["reasons"]
-        assert first_choice["matched_preferences"] == ["simple_cooking"]
+        assert "밥과 함께 드실 수 있는 메뉴예요." in first_choice["reasons"]
+        assert first_choice["matched_preferences"] == []
+        assert any("간단한 한 끼 조건" in warning for warning in first["warnings"])
         excluded = client.post(
             PATH,
             json={**other_payload, "exclude_allergens": ["대두"]},

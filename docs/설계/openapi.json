@@ -6706,6 +6706,52 @@
               "maxItems": 19,
               "title": "Exclude Allergens"
             }
+          },
+          {
+            "name": "meal_group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "rice",
+                    "soup",
+                    "noodles",
+                    "protein",
+                    "side",
+                    "dessert"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Meal Group"
+            }
+          },
+          {
+            "name": "meal_time",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "breakfast",
+                    "lunch",
+                    "dinner",
+                    "snack"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Meal Time"
+            }
           }
         ],
         "responses": {
