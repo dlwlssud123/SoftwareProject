@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import logging
 from unittest.mock import Mock
 from urllib.error import HTTPError, URLError
 
@@ -157,6 +158,11 @@ def test_real_request_contract_uses_fixed_host_json_and_no_redirect_policy(
         ('{"answer":"하나"}\n\n{"answer":"둘"}', "stop"),
         ('{"answer":"hello"}\n추가 설명', "stop"),
         ('{"answer":"hello"}\n\n{"answer":"hello"', "stop"),
+        ('생각 중\n{"answer":"hello"}\n추가 설명', "stop"),
+        ('생각 {"answer":"a"},{"citations":[1]}', "stop"),
+        ('{"answer":"a"},{"answer":"b"}', "stop"),
+        ('{"answer":"a"},[1]', "stop"),
+        ('생각 중\n{"answer":"hello"', "stop"),
     ],
 )
 def test_invalid_or_truncated_outputs_do_not_become_success(
@@ -276,3 +282,147 @@ def test_identical_repeated_answer_is_one_answer(configured, monkeypatch, separa
     )
     result = nvidia_ai.welfare_chat("도시락 배달", "[1] 식사배달")
     assert result.citations == [1] and result.answer.startswith("자료에 따르면")
+
+
+# Shapes the welfare model returned on the 2026-12-02 server runs (texts shortened).
+KNEE = "본인부담 검사·진료·수술비 중 120만원 한도로 실비 지원됩니다. [1]"
+BARBER = "대구광역시 남구 경로우대사업으로 할인된 가격으로 이용할 수 있습니다 [1]"
+HEATING = "저소득층 등에게는 지역난방 열요금이 지원됩니다. [1]"
+CATARACT = "만 60세 이상 수급권자 등에게 백내장 수술비 지원이 제공됩니다. [1]"
+PENSION = "65세 이상 차상위계층에 속한 경우 월 8만원을 받을 수 있습니다. [1]"
+MODEL_SHAPES = [
+    (  # reasoning leaked into the answer field after the budget, JSON last
+        ' says "수술비 지원 범위 : 본인부담금에 해당하는 검사비, 진료비 및 수술비를 120만원 한도로 실비 지원합니다." '
+        "That's short.\n\nAdd [1] after.\n\nThus final JSON.\n\n"
+        f'{{"answer":"{KNEE}","citations":[1]}}',
+        KNEE,
+    ),
+    (  # a template draft inside the reasoning, the real answer last
+        f'"{BARBER}" Need to follow format: {{"answer":"... [1] ...","citations":[1]}} '
+        f'Ensure answer includes [1].\n\n{{"answer":"{BARBER}","citations":[1]}}',
+        BARBER,
+    ),
+    (  # one object split in two parts
+        f'{{"answer":"{HEATING}"}},{{"citations":[1]}}',
+        HEATING,
+    ),
+    (  # split parts, then the whole object again
+        f'{{"answer":"{CATARACT}"}},{{"citations":[1]}}\n\n'
+        f'{{"answer":"{CATARACT}","citations":[1]}}',
+        CATARACT,
+    ),
+    (  # the answer as plain text, then the JSON on the same line
+        f'{PENSION} {{"answer":"{PENSION}","citations":[1]}}',
+        PENSION,
+    ),
+    (  # split parts on separate lines, no comma
+        f'{{"answer":"{CATARACT}"}} \n{{"citations":[1]}}',
+        CATARACT,
+    ),
+    (  # the whole object again inside a ```json fence
+        f'{{"answer":"{HEATING}","citations":[1]}}\n```json\n'
+        f'{{"answer":"{HEATING}","citations":[1]}}\n```',
+        HEATING,
+    ),
+]
+
+
+@pytest.mark.parametrize("content,answer", MODEL_SHAPES)
+def test_server_seen_output_shapes_keep_the_final_answer(
+    configured, monkeypatch, content, answer
+):
+    monkeypatch.setattr(
+        nvidia_ai,
+        "build_opener",
+        lambda *_: Mock(open=Mock(return_value=reply(content))),
+    )
+    result = nvidia_ai.welfare_chat("수술비", "[1] 수술비 지원")
+    assert result.answer == answer and result.citations == [1]
+
+
+def test_welfare_model_may_report_no_matching_source(configured, monkeypatch):
+    # 2026-12-02 server: a weather question got this answer, which the old schema
+    # (at least one citation) rejected and showed five unrelated sources instead.
+    monkeypatch.setattr(
+        nvidia_ai,
+        "build_opener",
+        lambda *_: Mock(
+            open=Mock(return_value=reply('{"answer":"확인되지 않음","citations":[]}'))
+        ),
+    )
+    assert nvidia_ai.welfare_chat("오늘 날씨", "[1] 식사배달").citations == []
+
+
+@pytest.mark.parametrize(
+    "content,reason",
+    [
+        ("생각만 쓰고 끝난 private-output", "reason=json"),
+        (
+            '{"answer":"private-output","extra":1}',
+            "reason=schema extra:extra_forbidden",
+        ),
+        ('{"answer":"private-output"}\n\n{"answer":"다른 답"}', "reason=More than one"),
+    ],
+)
+def test_rejected_output_logs_only_the_reason(
+    configured, monkeypatch, caplog, content, reason
+):
+    monkeypatch.setattr(
+        nvidia_ai,
+        "build_opener",
+        lambda *_: Mock(open=Mock(return_value=reply(content))),
+    )
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        with pytest.raises(AppError):
+            nvidia_ai.chat("private-question")
+    assert "result=ChatAnswer " + reason in caplog.text
+    assert "private" not in caplog.text
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_model_controlled_extra_field_names_never_enter_logs(
+    configured, monkeypatch, caplog, nested
+):
+    marker = "private-question-and-health-sentinel"
+    value = (
+        {
+            "is_food": True,
+            "foods": [
+                {
+                    "name": "밥",
+                    "confidence": "high",
+                    "standard_serving_grams": 100,
+                    marker: "private-value",
+                }
+            ],
+        }
+        if nested
+        else {"answer": "정상 답변", marker: "private-value"}
+    )
+    monkeypatch.setattr(
+        nvidia_ai,
+        "build_opener",
+        lambda *_: Mock(open=Mock(return_value=reply(json.dumps(value)))),
+    )
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        with pytest.raises(AppError):
+            nvidia_ai._generate(
+                "fixture", "private-question", FoodInference if nested else ChatAnswer
+            )
+    assert "extra_forbidden" in caplog.text
+    assert "private" not in caplog.text
+
+
+def test_provider_controlled_finish_reason_is_not_logged(
+    configured, monkeypatch, caplog
+):
+    monkeypatch.setattr(
+        nvidia_ai,
+        "build_opener",
+        lambda *_: Mock(open=Mock(return_value=reply("{}", finish="private-response"))),
+    )
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        with pytest.raises(AppError):
+            nvidia_ai.chat("private-question")
+    assert "Incomplete response" in caplog.text
+    assert "private" not in caplog.text

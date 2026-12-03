@@ -36,8 +36,9 @@ class WelfareChatRequest(ChatRequest):
 
 
 class WelfareGroundedAnswer(ChatAnswer):
+    # An empty list means the model found no retrieved source that answers the question.
     citations: list[Annotated[int, Field(strict=True, ge=1, le=5)]] = Field(
-        min_length=1, max_length=5
+        max_length=5
     )
 
     @field_validator("citations")

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import math
 from datetime import UTC, datetime
 from threading import BoundedSemaphore
@@ -214,24 +215,137 @@ def test_low_evidence_never_calls_generator(rag_db):
         ("없는 자료입니다. [5]", [5]),
         ("출처 없는 답변", [1]),
         ("https://example.test 안내 [1]", [1]),
+        ("자료 [1]을 보세요", []),
+        ("https://example.test 에서 확인", []),
     ],
 )
-def test_model_cannot_invent_citations_or_urls(rag_db, answer, citations):
+def test_model_cannot_invent_citations_or_urls(rag_db, caplog, answer, citations):
     client, _, _, generated = rag_db
     generated.return_value = WelfareGroundedAnswer(answer=answer, citations=citations)
     _, headers = guest(client)
-    result = ask(client, headers)
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        result = ask(client, headers)
     assert result["answer_status"] == "references_only" and result["sources"]
     assert "example.test" not in result["answer"]
+    reason = "url" if "https://" in answer else "citations"
+    assert f"fell back to references reason={reason}" in caplog.text
+    assert answer not in caplog.text
 
 
-def test_provider_failure_keeps_retrieved_sources(rag_db):
+def test_shown_numbers_decide_attached_sources(rag_db, caplog):
+    client, _, _, generated = rag_db
+    _, headers = guest(client)
+    # Grouped numbers count; a listed number that is not shown is not attached.
+    for answer, citations, numbers in (
+        ("두 자료에 따르면 지원해요 [1, 2]", [1, 2], [1, 2]),
+        ("지원해요 [1][2]", [1, 2], [1, 2]),
+        ("지원해요 [1]", [1, 2], [1]),
+    ):
+        generated.return_value = WelfareGroundedAnswer(
+            answer=answer, citations=citations
+        )
+        result = ask(client, headers)
+        assert result["answer_status"] == "generated", answer
+        assert [s["number"] for s in result["sources"]] == numbers
+    # A shown number must exist and must also be one the model listed.
+    for answer, citations, reason in (
+        ("안내 [1] [9]", [1], "shown=[1] listed=[1] hits=2 invalid_count=1"),
+        ("안내 [1][2]", [2], "shown=[1, 2] listed=[2] hits=2"),
+    ):
+        generated.return_value = WelfareGroundedAnswer(
+            answer=answer, citations=citations
+        )
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+            result = ask(client, headers)
+        assert result["answer_status"] == "references_only"
+        assert "reason=citations " + reason in caplog.text
+
+
+def test_program_name_counts_only_as_a_word_of_its_own():
+    from types import SimpleNamespace
+
+    from app.services.welfare_rag import misattributed, names
+
+    assert names("기초연금 [1] 안내", "기초연금") and names(
+        "기초연금은 매달", "기초연금"
+    )
+    assert not names("기초연금수급자에게 할인", "기초연금")
+    assert not names("국민기초연금", "기초연금")
+    hits = [
+        SimpleNamespace(rank=1, title="장애인연금"),
+        SimpleNamespace(rank=2, title="기초연금"),
+    ]
+    # 2026-12-02 server: "기초연금 [1]" while [1] was 장애인연금.
+    assert misattributed("기초연금 [1] 실제 대상 여부는 확인해 주세요.", hits, hits[:1])
+    assert not misattributed("기초연금수급자도 할인돼요 [1]", hits, hits[:1])
+    assert not misattributed("장애인연금과 기초연금이 있어요 [1]", hits, hits[:1])
+
+
+def test_answer_naming_another_retrieved_program_is_not_attributed(rag_db, caplog):
+    # 2026-12-02 server: the text described program [3] while citing [1].
+    client, _, _, generated = rag_db
+    _, headers = guest(client)
+    generated.return_value = WelfareGroundedAnswer(
+        answer="안내 [1] [2]", citations=[1, 2]
+    )
+    titles = {s["number"]: s["title"] for s in ask(client, headers)["sources"]}
+    generated.return_value = WelfareGroundedAnswer(
+        answer=f"{titles[2]}에서 도와줘요 [1]", citations=[1]
+    )
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        result = ask(client, headers)
+    assert result["answer_status"] == "references_only"
+    assert "reason=misattributed shown=[1]" in caplog.text
+    # Naming the attached program too, or citing the named one, is fine.
+    for answer, citations in (
+        (f"{titles[1]}와 {titles[2]}가 있어요 [1]", [1]),
+        (f"{titles[2]}에서 도와줘요 [2]", [2]),
+    ):
+        generated.return_value = WelfareGroundedAnswer(
+            answer=answer, citations=citations
+        )
+        assert ask(client, headers)["answer_status"] == "generated", answer
+
+
+def test_model_finding_no_matching_source_returns_no_evidence(rag_db):
+    # 2026-12-02 server: for a weather question the model answered with no citation;
+    # the five retrieved sources are not "related official sources" for it.
+    client, _, _, generated = rag_db
+    generated.return_value = WelfareGroundedAnswer(
+        answer="질문에 맞는 자료를 확인하지 못했어요.", citations=[]
+    )
+    _, headers = guest(client)
+    result = ask(client, headers)
+    assert result["answer_status"] == "no_evidence" and result["sources"] == []
+    assert result["provider"] == "references" and result["model"] is None
+    assert result["answer"].startswith("검색한 복지 자료에서")
+    assert generated.call_count == 1
+
+
+def test_provider_failure_keeps_retrieved_sources(rag_db, caplog):
     client, _, _, generated = rag_db
     generated.side_effect = AppError(503, "AI_UNAVAILABLE", "unavailable")
     _, headers = guest(client)
-    result = ask(client, headers)
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        result = ask(client, headers)
+    assert "fell back to references reason=AI_UNAVAILABLE" in caplog.text
     assert result["answer_status"] == "references_only" and result["model"] is None
     assert len(result["sources"]) == 2
+
+
+def test_invalid_citation_numbers_never_enter_logs(rag_db, caplog):
+    client, _, _, generated = rag_db
+    generated.return_value = WelfareGroundedAnswer(
+        answer="private-answer [01012345678]", citations=[1]
+    )
+    _, headers = guest(client)
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        result = ask(client, headers)
+    assert result["answer_status"] == "references_only"
+    assert "invalid_count=1" in caplog.text
+    assert "1012345678" not in caplog.text
+    assert "private-answer" not in caplog.text
 
 
 @pytest.mark.parametrize("failure", ["missing", "different-model", "disabled"])
