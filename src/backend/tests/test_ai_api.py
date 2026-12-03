@@ -30,6 +30,35 @@ def ingredient_body():
     }
 
 
+def test_ingredient_route_rejects_large_dessert_batch_before_nutrition_mapping(
+    ingredients_db,
+):
+    client, db, provider = ingredients_db
+    provider.return_value = IngredientInference.model_validate(
+        {
+            "ingredients": [
+                {"name": "생크림", "amount_g": 300},
+                {"name": "달걀노른자", "amount_g": 100},
+                {"name": "설탕", "amount_g": 80},
+                {"name": "버터", "amount_g": 10},
+            ]
+        }
+    )
+    _, headers = guest(client)
+    response = client.post(
+        BASE + "/food-ingredients",
+        headers=headers,
+        json={
+            **ingredient_body(),
+            "dish_name": "크림브륄레",
+            "standard_serving_grams": 150,
+        },
+    )
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "AI_PORTION_UNCERTAIN"
+    assert db.scalar(select(func.count()).select_from(MealLog)) == 0
+
+
 @pytest.fixture
 def ingredients_db(ai_db, tmp_path, monkeypatch):
     client, db = ai_db

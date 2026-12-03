@@ -34,6 +34,16 @@ def food_record(food, revision, imported_at):
         food_id=food.id,
         name=revision.name,
         category=normalized.get("category1"),
+        description=" · ".join(
+            dict.fromkeys(
+                value.strip()
+                for field in ("ref_name", "db_class", "source_name")
+                if isinstance(value := normalized.get(field), str)
+                and value.strip()
+                and value.strip() != revision.name
+            )
+        )
+        or None,
         basis={
             "amount": revision.basis_amount,
             "unit": revision.basis_unit,
