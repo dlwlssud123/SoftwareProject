@@ -249,7 +249,7 @@ def test_shown_numbers_decide_attached_sources(rag_db, caplog):
         assert [s["number"] for s in result["sources"]] == numbers
     # A shown number must exist and must also be one the model listed.
     for answer, citations, reason in (
-        ("안내 [1] [9]", [1], "shown=[1, 9] listed=[1] hits=2"),
+        ("안내 [1] [9]", [1], "shown=[1] listed=[1] hits=2 invalid_count=1"),
         ("안내 [1][2]", [2], "shown=[1, 2] listed=[2] hits=2"),
     ):
         generated.return_value = WelfareGroundedAnswer(
