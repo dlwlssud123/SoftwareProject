@@ -1316,7 +1316,7 @@ void main() {
           intakeApi: server.api,
         ),
       );
-      await tester.tap(find.text('영양분석'));
+      await tester.tap(find.byKey(const Key('tab-1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('intake-start')), findsOneWidget);
       expect(find.text('사진 기능 체험'), findsOneWidget);

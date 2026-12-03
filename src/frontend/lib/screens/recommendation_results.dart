@@ -165,6 +165,7 @@ class RecommendationResults extends StatelessWidget {
           for (final match in preferredMeals)
             _RecipeCard(
               match: match,
+              time: time,
               library: library,
               settings: settings,
               showAllergyNotice: hasAllergyFilter,
@@ -174,6 +175,7 @@ class RecommendationResults extends StatelessWidget {
           for (final match in otherMeals)
             _RecipeCard(
               match: match,
+              time: time,
               library: library,
               settings: settings,
               showAllergyNotice: hasAllergyFilter,
@@ -243,11 +245,13 @@ class _RecipeImage extends StatelessWidget {
 class _RecipeCard extends StatelessWidget {
   const _RecipeCard({
     required this.match,
+    required this.time,
     required this.settings,
     required this.showAllergyNotice,
     this.library,
   });
   final RecipeMatch match;
+  final MealTime time;
   final RecipeLibraryApi? library;
   final AppSettings settings;
   final bool showAllergyNotice;
@@ -268,6 +272,7 @@ class _RecipeCard extends StatelessWidget {
             MaterialPageRoute<void>(
               builder: (_) => RecipeDetail(
                 recipe: r,
+                initialSlot: MealSlot.values.byName(time.name),
                 library: library,
                 settings: settings,
                 seasonal: match.seasonal,
@@ -511,10 +516,12 @@ class RecipeDetail extends StatelessWidget {
     this.seasonal = const [],
     this.showAllergyNotice = false,
     this.library,
+    this.initialSlot,
     super.key,
   });
   final Recipe recipe;
   final RecipeLibraryApi? library;
+  final MealSlot? initialSlot;
   final AppSettings settings;
   final List<SeasonalIngredient> seasonal;
   final bool showAllergyNotice;
@@ -545,6 +552,7 @@ class RecipeDetail extends StatelessWidget {
         if (recipe.fromServer && library != null)
           RecipeActions(
             api: library!,
+            initialSlot: initialSlot,
             recipe: RecipeChoice(
               recipe.id,
               recipe.name,

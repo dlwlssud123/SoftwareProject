@@ -627,6 +627,35 @@ void main() {
       },
     );
   }
+  testWidgets('feed keeps privacy and block tools accessible at large text', (
+    tester,
+  ) async {
+    final server = _Server();
+    await show(
+      tester,
+      CommunityScreen(api: server.api, settings: AppSettings()),
+      scale: 1.8,
+    );
+    expect(find.text('차단 관리'), findsNothing);
+    expect(
+      find.byKey(Key('community-post-${server.post(2)['id']}')),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(ChoiceChip, '이웃 글'), findsOneWidget);
+    await tap(tester, find.byTooltip('더 보기'));
+    expect(find.text('차단 관리'), findsOneWidget);
+    await tap(tester, find.text('개인정보 안내'));
+    expect(
+      find.text(
+        '식사와 일상을 나눠 보세요. 이름·주소·전화번호·건강정보는 적지 마세요. 작성한 글은 다른 이용자가 볼 수 있어요.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tap(tester, find.text('확인'));
+    expect(find.byKey(const Key('community-write')), findsOneWidget);
+  });
+
   testWidgets('report, block and unblock use visible author actions', (
     tester,
   ) async {
@@ -642,6 +671,7 @@ void main() {
     await tap(tester, find.text('이 작성자 차단'));
     await tap(tester, find.text('차단하기'));
     expect(find.text('오늘의 식사'), findsNothing);
+    await tap(tester, find.byTooltip('더 보기'));
     await tap(tester, find.text('차단 관리'));
     await tap(tester, find.text('차단 해제'));
     await tap(tester, find.text('해제하기'));
