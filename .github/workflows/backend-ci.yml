@@ -6,6 +6,9 @@ on:
       - src/backend/**
       - pyproject.toml
       - src/data/**
+      # Data tests run in checks; on main they alone do not rebuild or redeploy the API.
+      - tests/**
+      - uv.lock
       - src/frontend/assets/data/recipe_corrections.json
       - deploy/**
       - .github/workflows/backend-ci.yml
@@ -57,7 +60,9 @@ jobs:
           version: "0.13.7"
           python-version: "3.12"
           enable-cache: true
-          cache-dependency-glob: src/backend/uv.lock
+          cache-dependency-glob: |
+            src/backend/uv.lock
+            uv.lock
       - name: Install locked dependencies
         working-directory: src/backend
         run: uv sync --locked
@@ -71,6 +76,9 @@ jobs:
         run: uv run --locked pytest -q
       - name: Test deployment helpers
         run: uv run --project src/backend --locked pytest -q deploy/test_*.py
+      - name: Test data package
+        # Root project without the embed extra (torch): tests that need numpy skip themselves.
+        run: uv run --locked pytest -q tests
       - name: Build runtime image
         run: docker build --file src/backend/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag valueflow-backend:ci .
       - name: Check deployment shell syntax and real rollback

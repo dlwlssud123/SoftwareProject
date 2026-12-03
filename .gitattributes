@@ -2,3 +2,8 @@
 Dockerfile text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+# Data files whose bytes are hashed (resources, corrections, samples, report inputs). With
+# core.autocrlf=true a Windows checkout turned them into CRLF and changed every sha256 the
+# reports and DB revision fingerprints record, so keep them LF in every working tree.
+*.json text eol=lf
+*.jsonl text eol=lf
