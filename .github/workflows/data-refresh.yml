@@ -2,11 +2,12 @@ name: Public Data Refresh
 
 on:
   schedule:
-    # 18:00 UTC = 03:00 KST the next day. The mode follows the cron entry that fired, not the
-    # start time: scheduled runs can start hours late (2026-11-26: 7.5 h), so a Sunday run may
-    # begin on Monday UTC.
-    - cron: '0 18 * * 0'    # Monday 03:00 KST: weekly full refresh
-    - cron: '0 18 * * 1-6'  # Tuesday-Sunday 03:00 KST: daily welfare refresh
+    # 18:17 UTC = 03:17 KST the next day. The mode follows the cron entry that fired, not the
+    # start time: scheduled runs can start hours late (2026-11-26: 7.5 h, 2026-12-02: 21 h) and
+    # one run was dropped, so a Sunday run may begin on Monday UTC. Off the hour, where GitHub's
+    # scheduler is least loaded.
+    - cron: '17 18 * * 0'    # Monday 03:17 KST: weekly full refresh
+    - cron: '17 18 * * 1-6'  # Tuesday-Sunday 03:17 KST: daily welfare refresh
   workflow_dispatch:
     inputs:
       mode:
@@ -26,6 +27,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write   # failure alert issue (last step)
 
 jobs:
   refresh:
@@ -54,7 +56,7 @@ jobs:
 
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             selected_mode=$DISPATCH_MODE
-          elif [[ "$SCHEDULE" == '0 18 * * 0' ]]; then
+          elif [[ "$SCHEDULE" == '17 18 * * 0' ]]; then
             selected_mode=full
           else
             selected_mode=welfare_only
@@ -90,15 +92,41 @@ jobs:
           ssh_opts=(-i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$hosts" -o ConnectTimeout=15)
           target="$DEPLOY_USER@$DEPLOY_HOST"
 
-          # Execute refresh.sh on the target server; keep its output to report skipped RAG steps.
+          # Execute refresh.sh on the target server; keep its output to report the RAG index result.
           status=0
           ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "bash '$DEPLOY_DIR/refresh.sh' $refresh_args" 2>&1 | tee "$log" || status=$?
 
-          rag_note='-'
-          if grep -q 'no_embed_env' "$log"; then
+          # refresh.sh rebuilds the index in the embedding image after daily_refresh and prints one
+          # "RAG index: ..." line. (daily_refresh's own rag steps still log no_embed_env; that is expected.)
+          rag_note=$(grep -o 'RAG index: .*' "$log" | tail -n 1 | sed 's/^RAG index: //' || true)
+          rag_note=${rag_note:--}
+          if [[ "$rag_note" == "not rebuilt (embedding service is not running)" ]]; then
             # The job still succeeds: imports are fine, only the search index is not rebuilt.
-            echo "::warning title=RAG index not rebuilt::The server has no embedding environment, so rag_index was skipped. Welfare services that changed drop out of RAG search until a new index is loaded (deploy/README.md)."
-            rag_note='not rebuilt (no_embed_env)'
+            echo "::warning title=RAG index not rebuilt::The embedding service is not running, so the search index was not rebuilt. Welfare services that changed drop out of RAG search until a new index is loaded (deploy/README.md)."
           fi
           printf '### Data Refresh\nMode: %s\nArguments: %s\nExit code: %s\nRAG index: %s\n' "$selected_mode" "$refresh_args" "$status" "$rag_note" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+      # Scheduled-run failure mail goes only to whoever last edited the cron line, so open (or add to)
+      # one issue and assign the data owner. Set the repository variable to change the assignees.
+      - name: Report failure as an issue
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          ASSIGNEES: ${{ vars.DATA_REFRESH_ALERT_ASSIGNEES || 'silversky621' }}
+        run: |
+          set -euo pipefail
+          title='정기 데이터 갱신 실패'
+          body=$(printf '%s 실행이 실패했습니다.\n\n- 실행 기록: %s\n- 시각(UTC): %s\n\n기록에서 `[n/N] 단계: failed` 줄과 `RAG index:` 줄을 확인하세요. 다음 실행이 성공하면 이 이슈를 닫습니다.' \
+            "$EVENT_NAME" "$RUN_URL" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body" --assignee "$ASSIGNEES"
+          fi
