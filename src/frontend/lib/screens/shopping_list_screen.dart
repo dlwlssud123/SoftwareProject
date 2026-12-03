@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../core/network/api_exception.dart';
 import '../data/recipe_library_api.dart';
 import '../models/shopping_list.dart';
+import '../models/share_content.dart';
 import '../widgets/async_state_view.dart';
 import '../widgets/common.dart';
+import 'share_preview_screen.dart';
 
 class ShoppingListScreen extends StatefulWidget {
   const ShoppingListScreen({
@@ -49,6 +51,24 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     appBar: AppBar(
       title: const Text('장보기 목록'),
       actions: [
+        FutureBuilder<ShoppingListData>(
+          future: _list,
+          builder: (context, snapshot) => IconButton(
+            key: const Key('shopping-share'),
+            tooltip: '장보기 목록 공유하기',
+            icon: const Icon(Icons.share_outlined),
+            onPressed:
+                _saving != null ||
+                    snapshot.connectionState != ConnectionState.done ||
+                    snapshot.hasError ||
+                    snapshot.data?.items.isNotEmpty != true
+                ? null
+                : () => previewShare(
+                    context,
+                    ShareContent.shopping(widget.date, snapshot.data!),
+                  ),
+          ),
+        ),
         IconButton(
           tooltip: '장보기 목록 새로고침',
           onPressed: _saving == null ? _load : null,

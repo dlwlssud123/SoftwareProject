@@ -5,6 +5,8 @@ import '../data/recipe_library_api.dart';
 import '../widgets/recipe_actions.dart';
 import '../widgets/ingredient_shopping_button.dart';
 import '../models/recommendations.dart';
+import '../models/share_content.dart';
+import 'share_preview_screen.dart';
 import '../models/recipe_ingredients.dart';
 import '../services/settings.dart';
 import '../theme.dart';
@@ -533,6 +535,13 @@ class RecipeDetail extends StatelessWidget {
         ),
         const SizedBox(height: 22),
         Text(recipe.name, style: Theme.of(context).textTheme.headlineSmall),
+        OutlinedButton.icon(
+          key: const Key('recommendation-recipe-share'),
+          onPressed: () =>
+              previewShare(context, ShareContent.recommendation(recipe)),
+          icon: const Icon(Icons.share_outlined),
+          label: const Text('레시피 공유하기'),
+        ),
         if (recipe.fromServer && library != null)
           RecipeActions(
             api: library!,

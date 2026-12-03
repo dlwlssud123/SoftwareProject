@@ -17,6 +17,7 @@ from app.models.content import (  # noqa: F401
     SeasonalIngredient,
     SeasonalRecipeLink,
 )
+from app.models.data_retry import DataRetryRequest, DataRetryWorker  # noqa: F401
 from app.models.jobs import JobRun  # noqa: F401
 from app.models.profile import Profile  # noqa: F401
 from app.models.public_data import (  # noqa: F401
@@ -28,10 +29,12 @@ from app.models.public_data import (  # noqa: F401
     RecipeRevision,
     RecipeStep,
 )
+from app.models.quality import DataQualityReview  # noqa: F401
 from app.models.recipe_nutrition import (  # noqa: F401
     RecipeComputedNutrition,
     RecipeIngredientFood,
 )
+from app.models.source_review import SourceContentReview, SourceReviewEvent  # noqa: F401
 from app.models.topic_requests import ContentTopicRequest, TopicRequestAudit  # noqa: F401
 from app.models.usage import UsageEvent  # noqa: F401
 from app.models.user_data import (  # noqa: F401

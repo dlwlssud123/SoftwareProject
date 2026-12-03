@@ -40,6 +40,13 @@ API_IMAGE="$target" "${incoming[@]}" config --quiet
 
 previous_container=$(docker ps --quiet --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=api)
 previous_image=''
+previous_retry=$(docker ps --quiet --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=retry-worker)
+previous_retry_image=''
+if [[ -n "$previous_retry" ]]; then
+  previous_retry_image=$(docker inspect --format '{{.Image}}' "$previous_retry")
+  [[ -f "$root/retry.compose.yaml" ]] || { echo 'Running retry worker configuration is missing.' >&2; exit 1; }
+  cp -- "$root/retry.compose.yaml" "$root/.state/retry.before.yaml"
+fi
 if [[ -n "$previous_container" ]]; then
   previous_image=$(docker inspect --format '{{.Image}}' "$previous_container")
 fi
@@ -56,12 +63,26 @@ set_image() {
   mv -- "$root/.state/env.next" "$root/.env"
 }
 
+resume_retry() {
+  [[ -n "$previous_retry" ]] || return 0
+  export VALUEFLOW_RETRY_ROOT="$root" VALUEFLOW_RETRY_UID="$(id -u)" VALUEFLOW_RETRY_GID="$(id -g)"
+  retry_compose=("${compose[@]}" --file "$root/retry.compose.yaml" --profile data-retry)
+  if API_IMAGE="$1" "${retry_compose[@]}" run --rm --no-deps -T retry-worker python -m app.jobs.retry_worker --check-config; then
+    API_IMAGE="$1" "${retry_compose[@]}" up --detach --no-deps --force-recreate retry-worker || echo 'Retry worker restart failed; API remains available. Inspect worker status.' >&2
+  else
+    echo 'Retry worker remains stopped; check opt-in flag, migrations and source keys before starting it.' >&2
+  fi
+}
+
 recover() {
   result=$?
   trap - EXIT
   if (( result != 0 )); then
     cp -- "$root/.state/env.before" "$root/.env"
     if "$had_compose"; then cp -- "$root/.state/compose.before.yaml" "$root/compose.yaml"; fi
+    if [[ -n "$previous_retry" ]]; then
+      cp -- "$root/.state/retry.before.yaml" "$root/retry.compose.yaml"
+    fi
     if [[ -n "$previous_image" ]]; then
       set_image "$previous_image"
       echo 'Release failed; restoring the previous API image. Database backup is retained.' >&2
@@ -73,10 +94,13 @@ recover() {
       "${compose[@]}" stop api || true
       echo 'First deployment failed. Database and backup were preserved.' >&2
     fi
+    if [[ -n "$previous_retry_image" ]]; then resume_retry "$previous_retry_image"; fi
   fi
   exit "$result"
 }
 trap recover EXIT
+# The shared deployment lock proves no retry batch is active before stopping its idle consumer.
+if [[ -n "$previous_retry" ]]; then docker stop "$previous_retry" >/dev/null; fi
 
 install -m 644 -- "$source_dir/compose.yaml" "$root/compose.yaml"
 mkdir -p -- "$root/initdb"
@@ -87,6 +111,9 @@ fi
 if [[ -f "$source_dir/refresh.compose.yaml" ]]; then
   install -m 644 -- "$source_dir/refresh.compose.yaml" "$root/refresh.compose.yaml"
 fi
+for helper in retry.compose.yaml retry-worker.sh; do
+  if [[ -f "$source_dir/$helper" ]]; then install -m 644 -- "$source_dir/$helper" "$root/$helper"; fi
+done
 set_image "$target"
 "${compose[@]}" up --detach --wait --wait-timeout "$wait_seconds" db
 backup="$root/backups/$(date -u +%Y%m%dT%H%M%SZ)-${revision:0:12}-$$.dump"
@@ -100,4 +127,5 @@ container=$("${compose[@]}" ps --quiet api)
 [[ $(docker inspect --format '{{.State.Health.Status}}' "$container") == healthy ]]
 printf 'revision=%s\nimage=%s\nprevious_image=%s\nbackup=%s\n' "$revision" "$target" "$previous_image" "$backup" > "$root/.state/release.next"
 mv -- "$root/.state/release.next" "$root/.state/current-release"
+resume_retry "$target"
 echo "Deployment healthy: $revision"

@@ -1,0 +1,31 @@
+# Optional dedicated consumer. Never shares API AI credentials or a Docker socket.
+services:
+  retry-worker:
+    profiles: [data-retry]
+    image: ${API_IMAGE:?Set API_IMAGE}
+    restart: unless-stopped
+    init: true
+    mem_limit: 1536m
+    cpus: 1.0
+    user: "${VALUEFLOW_RETRY_UID:?Use retry-worker.sh}:${VALUEFLOW_RETRY_GID:?Use retry-worker.sh}"
+    command: [python, -m, app.jobs.retry_worker]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      DATA_RETRY_ENABLED: ${DATA_RETRY_ENABLED:-false}
+      FOODSAFETY_API_KEY: ${FOODSAFETY_API_KEY:-}
+      DATA_GO_KR_SERVICE_KEY: ${DATA_GO_KR_SERVICE_KEY:-}
+      WELFARE_API_KEY: ${WELFARE_API_KEY:-}
+    volumes:
+      - ${VALUEFLOW_RETRY_ROOT:?Use retry-worker.sh}/data:/opt/valueflow/data:rw
+      - ${VALUEFLOW_RETRY_ROOT:?Use retry-worker.sh}/.state:/opt/valueflow/state:rw
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    healthcheck:
+      disable: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

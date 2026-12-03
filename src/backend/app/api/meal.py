@@ -31,6 +31,7 @@ from app.schemas.catalog import (
 from app.schemas.common import ErrorResponse, build_meta
 from app.schemas.profile import Preferences
 from app.services.meal_recommendations import RULES_VERSION, recommend
+from app.services.source_review import visible_expression
 
 router = APIRouter(
     prefix="/meal",
@@ -132,7 +133,7 @@ def recommend_meal(
                 Recipe.active_revision_id == SeasonalRecipeLink.recipe_revision_id,
             )
             .where(
-                SeasonalFood.is_published.is_(True),
+                visible_expression("seasonal", SeasonalFood),
                 SeasonalFood.detail_status == "ok",
                 SeasonalFood.month == now.astimezone(KOREA_TIMEZONE).month,
             )

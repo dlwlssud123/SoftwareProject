@@ -246,6 +246,40 @@ Remove-Item Env:RUN_DB_TESTS
 - `POST /api/v1/auth/kakao/link`는 현재 Bearer 세션에 카카오 계정을 연결한다. 사용자 ID를 유지하므로 프로필·식단표·저장 레시피도 유지한다. 다른 사용자에게 연결된 계정은 409로 거부한다.
 - 세션 발급·조회·갱신 응답의 `kakao_linked`로 연결 여부를 확인한다. 로그아웃은 현재 서비스 세션만 폐기한다.
 
+## 하루 식단 일괄 저장
+
+인증된 `PUT /api/v1/meal-plans/{plan_date}`는 `items`와 `expected_items`를 받아 아침·점심·저녁을 한 트랜잭션으로 교체한다. 두 목록은 각 끼니 최대 1개, 전체 최대 3개다. `items`는 `meal_slot`, `recipe_id`, `recipe_revision_id`, `expected_items`는 직전에 조회한 세 끼의 `meal_slot`, `recipe_revision_id`를 포함한다. 빈 `items`는 세 끼만 제거하며 간식·특별 메뉴는 유지한다.
+
+현재 식단이 조회 당시와 다르면 `409 MEAL_PLAN_CHANGED`, 레시피 판본이 바뀌면 `409 RECIPE_REVISION_CHANGED`, 게시 중단이면 404다. 검증 실패 시 일부 끼니도 바뀌지 않는다. 응답 유실 후 동일 결과 재요청은 허용하되 다른 새 수정은 덮어쓰지 않는다. 기존 끼니별 PUT/DELETE는 그대로 사용할 수 있으며 DB 마이그레이션은 없다.
+
 ## 복지 RAG 연결
 
 `POST /api/v1/ai/welfare-chat`와 앱의 복지 물어보기는 기존 데이터팀 KURE-v1 규약·게시 지문 뷰·검색 SQL을 사용한다. 일반 `/ai/chat`의 복지 RAG 미연결 설명은 일반 대화 경로에 해당하며, 근거 답변은 새 복지 전용 경로에서 제공한다. API에 torch를 추가하지 않고 별도 임베딩 서비스에 질문 벡터를 요청한다. 근거·출처 번호·갱신 충돌·공급자 실패 처리와 활성화 절차는 [복지 RAG 안내](../../docs/data/welfare_rag_api.md)를 따른다. 기존 인덱스·서비스가 준비되기 전에는 기본 비활성이며 실운영 완료를 의미하지 않는다.
+
+
+## 관리자 원천 품질 검토
+
+`20261202_01` 마이그레이션 후 관리자 인증으로 `/api/v1/admin/data-quality`를 조회한다. `kind=recipe|food|welfare`, `issues_only`(기본 true), `review_status=pending|reviewed|needs_correction`, 이름 검색 `q`와 페이지를 지원한다. 상세는 `/{kind}/{entity_id}`이며 공개 원천에서 파싱한 내용과 품질 항목을 반환한다. 원본 전체 JSON·개인 식사·질문·사진은 반환하지 않는다.
+
+`POST /{kind}/{entity_id}/reviews`는 `expected_revision_id`, `expected_review_version`(미검토 0), `status=reviewed|needs_correction`, 필수 `note`(공백 제외 1~2000자)를 받아 201로 새 검토를 추가한다. 부모 자료 행 잠금과 판본/검토 버전 확인으로 경합을 감지하며 변경된 경우 409다. 원천 품질·공개 상태를 바꾸거나 과거 검토를 수정하지 않는다. 응답이 끊긴 경우 상세/이력을 다시 조회해 결과를 확인한 뒤 후속 기록을 결정한다. 자동 재전송하지 않는다.
+
+현재 판본의 이력은 `GET /{kind}/{entity_id}/reviews?revision_id=...&limit=20&offset=0`이다. 다른 활성 판본으로 바뀐 경우 이력 요청도 409로 알려 판본 혼합을 막는다. 새로운 원천 판본에는 기존 검토를 승계하지 않는다. 감사 기록은 검토자 계정 삭제 시 식별자를 비우고 유지하며 삭제된 판본 참조나 다중 대상 기록은 FK/제약으로 거부한다. 모든 경로는 관리자 권한과 no-store 정책을 따른다.
+
+
+## 시설·제철 원천 자료의 관리자 검수
+
+`20261202_02`는 원천의 `is_published`(수집 시 공개 가능 판정)와 별개인 `source_content_reviews`, 변경 이력 `source_review_events`를 추가한다. 관리자 API는 `/api/v1/admin/source-contents`이며 목록은 `kind=facility|seasonal`, `status=inherited|review|approved|published|rejected|hidden`, 이름 `q`, 페이지를 지원한다. `/{kind}/{id}`에서 현재 표시 내용·운영 조건·공개 여부·가능한 명령을 반환하며, `/{kind}/{id}/audit`는 검수·게시와 수집 내용 변경 이력을 조회한다.
+
+`POST /{kind}/{id}/actions`는 `action=submit|approve|reject|publish|unpublish`, `expected_version`, `expected_fingerprint`, 선택 메모 `note`(최대 2000자)를 받는다. 반려·비공개는 사유가 필요하다. 미관리 자료 버전은 0이며 기존 원천 공개 규칙을 유지한다. 검수 시작은 비공개로 바꾸고, 검수 중 승인 후 별도 게시해야 노출한다. 원천의 운영 종료·상세 실패 조건은 승인·게시로 우회하지 않는다. 요청 판본·관리자 버전이 바뀌면 409이고, 응답 유실 시 상세/이력을 읽은 뒤 후속 조치를 판단한다.
+
+수집과 관리자 명령은 동일한 부모 행 잠금을 사용한다. 원천 필드와 관리자 상태/감사 기록을 한 트랜잭션으로 처리하며 재수집이 비공개·반려 결정을 해제하지 않는다. 관리 자료의 내용이 바뀌면 검수 대기로 전환하고 감사 이벤트를 남긴다. 원상 복귀도 승인 복원으로 취급하지 않는다. 날짜 등 확인 메타데이터만 바뀌는 경우는 제외한다. 공개 API의 SQL/상세 검사도 현재 원천 내용과 게시 시 스냅샷 일치를 확인해 외부 변경으로 낡은 승인이 재사용되지 않도록 한다. 시설 좌표의 소수 5자리·기준일 표현을 SQL/Python에서 일치시킨다.
+
+공개 시설 목록·주변 검색·상세, 제철 목록·상세·연관 레시피와 새 식단 추천에 적용된다. 원천 원본과 과거 사용자 추천 기록을 변경하지 않는다. 기존 적재/검증 도구의 원천 필드 비교는 유지한다. 마이그레이션을 제외한 별도 실행 서비스나 새 패키지는 필요 없다.
+
+### 관리자 공공데이터 재시도
+
+`20261202_03`까지 마이그레이션한 뒤 API와 별도 Linux 작업자에 `DATA_RETRY_ENABLED=true`를 설정해야 한다. 기본값은 false다. API에는 공공데이터 키를 제공하지 않는다. 운영 활성화 절차와 제한은 `deploy/README.md`를 따른다.
+
+관리자 전용 `/api/v1/admin/data-jobs/retry-options`, `/{job_id}/retry`, `/{job_id}/retries`, `/retry-requests/{request_id}`를 사용한다. POST는 UUID 요청 번호·명시적 `full`/`welfare_only`·선택 메모(500자)를 받는다. 같은 번호·내용은 같은 결과(200), 다른 내용은 409이며 새 접수는 201이다. 원래 실패와 재시도 연결 이력을 보존한다. 전역 접수 잠금과 기존 수집 실행 잠금으로 중복을 막고, 작업자 연결·키·실패 단계·원본 상태를 접수와 실행 시 확인한다. 실제 수집 성공 전에 성공으로 표시하지 않는다.
+
+개인 작업, 진행 중·성공 작업, RAG/지원하지 않는 단계 실패는 거부한다. 재시도 범위는 원본 실패 단계를 포함해야 한다. 복지만 성공한 뒤 전체 재시도는 가능하나 같은 범위 또는 더 넓은 범위가 이미 성공했으면 중복 재시도를 막는다. 기존 정기 갱신의 동작은 유지하며, 관리자 재시도만 필수 단계가 건너뛰어져도 실패 처리한다.

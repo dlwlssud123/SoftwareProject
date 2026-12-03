@@ -33,6 +33,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models import DataImportRun, MealFacility
+from app.services.source_review import invalidate_after_import
 
 IMPORT_LOCK = 6711061156  # shared with the other public-data imports
 COORDINATE = Decimal("0.00001")  # meal_facilities.latitude/longitude are Numeric(8, 5)
@@ -159,7 +160,10 @@ def apply_import(session: Session, plan: FacilityPlan) -> dict:
             "newly_unpublished": 0,
         }
     existing = session.scalars(
-        select(MealFacility).where(MealFacility.provider == PROVIDER)
+        select(MealFacility)
+        .where(MealFacility.provider == PROVIDER)
+        .order_by(MealFacility.id)
+        .with_for_update()
     ).all()
     if any(facility.last_seen_at > plan.collected_at for facility in existing):
         raise ValueError(
@@ -191,11 +195,14 @@ def apply_import(session: Session, plan: FacilityPlan) -> dict:
             changed += 1
         for column, value in values.items():
             setattr(facility, column, value)
+        if row["source_id"] in by_source:
+            invalidate_after_import(session, "facility", facility)
         facility.last_seen_at, facility.last_seen_run_id = plan.collected_at, run.id
     seen = {row["source_id"] for row in plan.rows}
     for source_id, facility in by_source.items():
         if source_id not in seen and facility.is_published:
             facility.is_published = False
+            invalidate_after_import(session, "facility", facility)
             newly_unpublished += 1
     result = {
         **plan.counts,
