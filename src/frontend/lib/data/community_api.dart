@@ -83,6 +83,32 @@ class CommunityApi {
       parse: (body) => _read(body, CommunityPost.fromJson),
     ),
   );
+  Future<CommunityPost> edit(
+    CommunityPost post,
+    CommunityCategory category,
+    String title,
+    String body,
+  ) => _private(
+    (token) => _client.patch(
+      '$_root/posts/${topicUuid(post.id)}',
+      token: token,
+      body: {
+        'expected_version': post.version,
+        'category': category.value,
+        'title': title.trim(),
+        'body': body.trim(),
+      },
+      parse: (value) => _read(value, (row) {
+        final updated = CommunityPost.fromJson(row);
+        if (updated.id != post.id ||
+            !updated.isMine ||
+            updated.version <= post.version) {
+          throw const FormatException('Invalid edited community post');
+        }
+        return updated;
+      }),
+    ),
+  );
   Future<void> remove(CommunityPost post) => _private(
     (token) => _client.delete(
       '$_root/posts/${topicUuid(post.id)}',
