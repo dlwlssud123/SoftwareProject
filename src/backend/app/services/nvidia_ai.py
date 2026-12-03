@@ -146,17 +146,66 @@ def _after_reasoning(text):
     return text
 
 
+_LOG_FIELDS = {"answer", "is_food", "foods", "ingredients", "citations"}
+_LOG_ERROR_TYPES = {
+    "extra_forbidden",
+    "missing",
+    "string_type",
+    "string_too_long",
+    "string_too_short",
+    "list_type",
+    "too_long",
+    "too_short",
+    "value_error",
+    "int_type",
+    "float_type",
+    "bool_type",
+    "literal_error",
+    "greater_than",
+    "greater_than_equal",
+    "less_than",
+    "less_than_equal",
+    "finite_number",
+    "model_type",
+    "dict_type",
+}
+_VALUE_REASONS = {
+    "Oversized response",
+    "Invalid response",
+    "More than one different JSON value",
+    *(
+        "Incomplete response " + value
+        for value in (
+            "length",
+            "content_filter",
+            "tool_calls",
+            "function_call",
+            "unknown",
+        )
+    ),
+}
+
+
 def _rejection_reason(error):
     """Step and error kind for logs; never model output or user text."""
     if isinstance(error, ValidationError):
-        fields = sorted(
-            {".".join(map(str, e["loc"])) + ":" + e["type"] for e in error.errors()}
-        )
+        # Extra-field names and nested map keys can contain copied user/model text.
+        # Only fixed root-field groups and known validation kinds may enter logs.
+        fields = set()
+        for item in error.errors(
+            include_input=False, include_context=False, include_url=False
+        ):
+            root = item["loc"][0] if item["loc"] else None
+            field = root if root in _LOG_FIELDS else "extra"
+            kind = item["type"] if item["type"] in _LOG_ERROR_TYPES else "validation"
+            fields.add(field + ":" + kind)
+        fields = sorted(fields)
         return ("schema " + ",".join(fields))[:200]
     if isinstance(error, json.JSONDecodeError):
         return "json"
     if isinstance(error, ValueError):
-        return str(error)[:80]  # Only the fixed messages raised in _generate.
+        reason = str(error)
+        return reason if reason in _VALUE_REASONS else "value"
     return "envelope " + type(error).__name__
 
 
@@ -194,10 +243,15 @@ def _generate(system, content, result_type):
             raise ValueError("Oversized response")
         envelope = json.loads(data)
         choice = envelope["choices"][0]
-        if choice.get("finish_reason") != "stop":
-            raise ValueError(
-                f"Incomplete response {str(choice.get('finish_reason'))[:20]}"
-            )
+        finish = choice.get("finish_reason")
+        if finish != "stop":
+            known = isinstance(finish, str) and finish in {
+                "length",
+                "content_filter",
+                "tool_calls",
+                "function_call",
+            }
+            raise ValueError("Incomplete response " + (finish if known else "unknown"))
         text = choice["message"]["content"]
         if not isinstance(text, str) or len(text) > 16000:
             raise ValueError("Invalid response")

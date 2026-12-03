@@ -334,6 +334,20 @@ def test_provider_failure_keeps_retrieved_sources(rag_db, caplog):
     assert len(result["sources"]) == 2
 
 
+def test_invalid_citation_numbers_never_enter_logs(rag_db, caplog):
+    client, _, _, generated = rag_db
+    generated.return_value = WelfareGroundedAnswer(
+        answer="private-answer [01012345678]", citations=[1]
+    )
+    _, headers = guest(client)
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        result = ask(client, headers)
+    assert result["answer_status"] == "references_only"
+    assert "invalid_count=1" in caplog.text
+    assert "1012345678" not in caplog.text
+    assert "private-answer" not in caplog.text
+
+
 @pytest.mark.parametrize("failure", ["missing", "different-model", "disabled"])
 def test_unavailable_index_and_disabled_rag_fail_explicitly(
     rag_db, monkeypatch, failure

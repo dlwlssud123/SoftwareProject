@@ -377,3 +377,52 @@ def test_rejected_output_logs_only_the_reason(
             nvidia_ai.chat("private-question")
     assert "result=ChatAnswer " + reason in caplog.text
     assert "private" not in caplog.text
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_model_controlled_extra_field_names_never_enter_logs(
+    configured, monkeypatch, caplog, nested
+):
+    marker = "private-question-and-health-sentinel"
+    value = (
+        {
+            "is_food": True,
+            "foods": [
+                {
+                    "name": "밥",
+                    "confidence": "high",
+                    "standard_serving_grams": 100,
+                    marker: "private-value",
+                }
+            ],
+        }
+        if nested
+        else {"answer": "정상 답변", marker: "private-value"}
+    )
+    monkeypatch.setattr(
+        nvidia_ai,
+        "build_opener",
+        lambda *_: Mock(open=Mock(return_value=reply(json.dumps(value)))),
+    )
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        with pytest.raises(AppError):
+            nvidia_ai._generate(
+                "fixture", "private-question", FoodInference if nested else ChatAnswer
+            )
+    assert "extra_forbidden" in caplog.text
+    assert "private" not in caplog.text
+
+
+def test_provider_controlled_finish_reason_is_not_logged(
+    configured, monkeypatch, caplog
+):
+    monkeypatch.setattr(
+        nvidia_ai,
+        "build_opener",
+        lambda *_: Mock(open=Mock(return_value=reply("{}", finish="private-response"))),
+    )
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        with pytest.raises(AppError):
+            nvidia_ai.chat("private-question")
+    assert "Incomplete response" in caplog.text
+    assert "private" not in caplog.text

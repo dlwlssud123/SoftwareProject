@@ -214,7 +214,11 @@ def answer(db, payload):
         if has_url:
             reason = "url"
         elif not shown or not shown <= listed or len(selected) != len(shown):
-            reason = f"citations shown={sorted(shown)} listed={sorted(listed)} hits={len(found.hits)}"
+            # Arbitrary bracketed numbers can be copied phone/account identifiers.
+            safe = shown & {1, 2, 3, 4, 5}
+            reason = f"citations shown={sorted(safe)} listed={sorted(listed)} hits={len(found.hits)}"
+            if shown - safe:
+                reason += f" invalid_count={len(shown - safe)}"
         elif misattributed(generated.answer, found.hits, selected):
             reason = f"misattributed shown={sorted(shown)}"
         else:
