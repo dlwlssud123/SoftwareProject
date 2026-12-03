@@ -16,8 +16,14 @@ from app.api import ai
 from app.core.config import get_settings
 from app.jobs.import_public_data import apply_import, prepare_import
 from app.models import AIUsageBucket, AuthSession, Food, MealLog
-from app.schemas.ai import ChatAnswer, FoodInference, IngredientInference
-from app.services import nvidia_ai
+from app.schemas.ai import (
+    ChatAnswer,
+    ChatResult,
+    ChatSource,
+    FoodInference,
+    IngredientInference,
+)
+from app.services import food_rag, nvidia_ai
 
 BASE = "/api/v1/ai"
 
@@ -274,9 +280,39 @@ def test_chat_uses_real_provider_interface_without_saving_prompt(ai_db, monkeypa
     monkeypatch.setattr(nvidia_ai, "chat", call)
     result = read(client.post(BASE + "/chat", json=chat_payload(), headers=headers))
     assert result["provider"] == "NVIDIA" and result["answer"]
+    assert result["sources"] == []  # retrieval is off in tests: the plain answer
     call.assert_called_once_with(chat_payload()["message"])
     assert db.scalar(select(func.count()).select_from(AIUsageBucket)) == 2
     assert db.scalar(select(func.count()).select_from(MealLog)) == 0
+
+
+def test_food_questions_return_cited_sources_without_the_plain_call(ai_db, monkeypatch):
+    client, db = ai_db
+    _, headers = guest(client)
+    plain = Mock()
+    monkeypatch.setattr(nvidia_ai, "chat", plain)
+    grounded = ChatResult(
+        answer="고등어된장구이를 해 보세요 [1].",
+        model="fixture",
+        sources=[
+            ChatSource(
+                number=1, source_type="recipe", source_id="28", title="고등어된장구이"
+            )
+        ],
+    )
+    monkeypatch.setattr(food_rag, "answer", Mock(return_value=grounded))
+    result = read(client.post(BASE + "/chat", json=chat_payload(), headers=headers))
+    assert result["sources"] == [
+        {
+            "number": 1,
+            "source_type": "recipe",
+            "source_id": "28",
+            "title": "고등어된장구이",
+            "url": None,
+        }
+    ]
+    plain.assert_not_called()
+    assert db.scalar(select(func.count()).select_from(AIUsageBucket)) == 2
 
 
 def test_disabled_ai_returns_actionable_error_without_provider_call(ai_db, monkeypatch):
