@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+<rect width="760" height="330" fill="#ffffff"/>
+<text x="24.0" y="30.0" font-size="16" fill="#191919" text-anchor="start" font-weight="700">RAG 검색 — 정답이 상위 k개 안에 든 질문 비율</text>
+<text x="24.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">주제 묶음 검색(서버 방식), 서버와 같은 인덱스 20261129T165412Z · 기획서 목표: Hit@5 80% 이상</text>
+<rect x="70" y="67" width="10" height="10" rx="2" fill="#84b9f3"/>
+<text x="85.0" y="76.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400">Hit@1</text>
+<rect x="163" y="67" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="178.0" y="76.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400">Hit@3</text>
+<rect x="256" y="67" width="10" height="10" rx="2" fill="#0f4a96"/>
+<text x="271.0" y="76.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400">Hit@5</text>
+<line x1="70.0" y1="290.0" x2="730.0" y2="290.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="62.0" y="294.0" font-size="11" fill="#666666" text-anchor="end" font-weight="400">0%</text>
+<line x1="70.0" y1="241.5" x2="730.0" y2="241.5" stroke="#e3e3e3" stroke-width="1"/>
+<text x="62.0" y="245.5" font-size="11" fill="#666666" text-anchor="end" font-weight="400">25%</text>
+<line x1="70.0" y1="193.0" x2="730.0" y2="193.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="62.0" y="197.0" font-size="11" fill="#666666" text-anchor="end" font-weight="400">50%</text>
+<line x1="70.0" y1="144.5" x2="730.0" y2="144.5" stroke="#e3e3e3" stroke-width="1"/>
+<text x="62.0" y="148.5" font-size="11" fill="#666666" text-anchor="end" font-weight="400">75%</text>
+<line x1="70.0" y1="96.0" x2="730.0" y2="96.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="62.0" y="100.0" font-size="11" fill="#666666" text-anchor="end" font-weight="400">100%</text>
+<line x1="70.0" y1="134.8" x2="730.0" y2="134.8" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="730.0" y="128.8" font-size="11" fill="#666666" text-anchor="end" font-weight="400">목표 80%</text>
+<path d="M138.0,290.0 L138.0,121.3 Q138.0,117.3 142.0,117.3 L158.0,117.3 Q162.0,117.3 162.0,121.3 L162.0,290.0 Z" fill="#84b9f3"/>
+<text x="150.0" y="111.3" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">89</text>
+<path d="M168.0,290.0 L168.0,100.0 Q168.0,96.0 172.0,96.0 L188.0,96.0 Q192.0,96.0 192.0,100.0 L192.0,290.0 Z" fill="#257de0"/>
+<text x="180.0" y="90.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">100</text>
+<path d="M198.0,290.0 L198.0,100.0 Q198.0,96.0 202.0,96.0 L218.0,96.0 Q222.0,96.0 222.0,100.0 L222.0,290.0 Z" fill="#0f4a96"/>
+<text x="210.0" y="90.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">100</text>
+<text x="180.0" y="310.0" font-size="12" fill="#191919" text-anchor="middle" font-weight="400">복지 (18문항)</text>
+<path d="M358.0,290.0 L358.0,169.8 Q358.0,165.8 362.0,165.8 L378.0,165.8 Q382.0,165.8 382.0,169.8 L382.0,290.0 Z" fill="#84b9f3"/>
+<text x="370.0" y="159.8" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">64</text>
+<path d="M388.0,290.0 L388.0,100.0 Q388.0,96.0 392.0,96.0 L408.0,96.0 Q412.0,96.0 412.0,100.0 L412.0,290.0 Z" fill="#257de0"/>
+<text x="400.0" y="90.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">100</text>
+<path d="M418.0,290.0 L418.0,100.0 Q418.0,96.0 422.0,96.0 L438.0,96.0 Q442.0,96.0 442.0,100.0 L442.0,290.0 Z" fill="#0f4a96"/>
+<text x="430.0" y="90.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">100</text>
+<text x="400.0" y="310.0" font-size="12" fill="#191919" text-anchor="middle" font-weight="400">레시피 (14문항)</text>
+<path d="M578.0,290.0 L578.0,100.0 Q578.0,96.0 582.0,96.0 L598.0,96.0 Q602.0,96.0 602.0,100.0 L602.0,290.0 Z" fill="#84b9f3"/>
+<text x="590.0" y="90.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">100</text>
+<path d="M608.0,290.0 L608.0,100.0 Q608.0,96.0 612.0,96.0 L628.0,96.0 Q632.0,96.0 632.0,100.0 L632.0,290.0 Z" fill="#257de0"/>
+<text x="620.0" y="90.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">100</text>
+<path d="M638.0,290.0 L638.0,100.0 Q638.0,96.0 642.0,96.0 L658.0,96.0 Q662.0,96.0 662.0,100.0 L662.0,290.0 Z" fill="#0f4a96"/>
+<text x="650.0" y="90.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">100</text>
+<text x="620.0" y="310.0" font-size="12" fill="#191919" text-anchor="middle" font-weight="400">제철 식재료 (6문항)</text>
+</svg>
