@@ -335,7 +335,9 @@ def test_collect_retries_busy_and_new_session_on_user_limit():
 
 
 def test_collect_stops_on_global_limit():
-    limit = lambda: ae.ApiError(429, "AI_DAILY_LIMIT", "한도")
+    def limit():
+        return ae.ApiError(429, "AI_DAILY_LIMIT", "한도")
+
     srv = FakeServer({"질문2": [limit(), limit()]})
     res = ae.collect(
         QUESTIONS,
