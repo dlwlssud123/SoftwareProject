@@ -4,6 +4,7 @@ import '../data/demo_repository.dart';
 import '../data/recipe_library_api.dart';
 import '../widgets/recipe_actions.dart';
 import '../widgets/ingredient_shopping_button.dart';
+import '../models/recipe_record.dart' show ComputedNutrition;
 import '../models/recommendations.dart';
 import '../models/share_content.dart';
 import 'share_preview_screen.dart';
@@ -103,10 +104,11 @@ class RecommendationResults extends StatelessWidget {
                 Tag(profile.livesAlone ? '1인 가구' : '동거 가구', color: muted),
               ] else ...[
                 if (serverMeals != null) ...[
+                  // 서버는 재료로 계산한 같은 열량당 값으로 비교한다(meal-rules-5부터).
                   if (profile.conditions.contains('고혈압'))
-                    const Tag('나트륨 표기량 참고', color: muted),
+                    const Tag('나트륨 적은 메뉴 우선', color: muted),
                   if (profile.conditions.contains('당뇨'))
-                    const Tag('탄수화물 표기량 참고', color: muted),
+                    const Tag('탄수화물 적은 메뉴 우선', color: muted),
                 ] else
                   for (final c in profile.conditions) Tag(c, color: muted),
                 if (profile.softFood) const Tag('부드러운 음식 우선', color: muted),
@@ -311,7 +313,7 @@ class _RecipeCard extends StatelessWidget {
                               if (r.method.isNotEmpty) Tag(r.method),
                               const SizedBox(height: 8),
                               Text(
-                                '${nutrientLabel(r.calories, 'kcal')} · 단백질 ${nutrientLabel(r.protein, 'g')}',
+                                cardNutrition(r),
                                 style: const TextStyle(
                                   fontSize: 14,
                                   color: muted,
@@ -563,21 +565,53 @@ class RecipeDetail extends StatelessWidget {
         ),
         if (showAllergyNotice) const Notice(_allergyNotice),
         const SectionTitle('영양 정보'),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _Nutrient('열량', nutrientLabel(recipe.calories, 'kcal')),
-            _Nutrient('단백질', nutrientLabel(recipe.protein, 'g')),
-            _Nutrient('탄수화물', nutrientLabel(recipe.carbs, 'g')),
-            _Nutrient('나트륨', nutrientLabel(recipe.sodium, 'mg')),
+        if (recipe.computed case final computed?) ...[
+          // 레시피 상세 화면(server_recipe_screens)과 같은 기준: 재료로 계산한 값을 먼저, 원천 표기는 참고로.
+          Text(
+            computedTitle(computed),
+            key: const Key('recommendation-computed-nutrition'),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _Nutrient('열량', _computedAmount(computed, 'energy_kcal')),
+              _Nutrient('단백질', _computedAmount(computed, 'protein_g')),
+              _Nutrient('탄수화물', _computedAmount(computed, 'carbohydrate_g')),
+              _Nutrient('나트륨', _computedAmount(computed, 'sodium_mg')),
+            ],
+          ),
+          if (computed.perServing == null) ...[
+            const SizedBox(height: 10),
+            const Text(
+              '몇 인분인지 원문에 없어 재료 전체를 합한 값이에요. 한 번에 드시는 양은 이보다 적을 수 있어요.',
+              style: TextStyle(fontSize: 13, color: muted, height: 1.5),
+            ),
           ],
-        ),
-        const SizedBox(height: 10),
-        const Text(
-          '공공데이터 제공 수치 · 섭취량에 따라 달라져요.',
-          style: TextStyle(fontSize: 13, color: muted),
-        ),
+          const SizedBox(height: 10),
+          Text(
+            '원문 표기(1인분 기준 미확인): 열량 ${nutrientLabel(recipe.calories, 'kcal')} · 나트륨 ${nutrientLabel(recipe.sodium, 'mg')}',
+            style: const TextStyle(fontSize: 13, color: muted, height: 1.5),
+          ),
+        ] else ...[
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _Nutrient('열량', nutrientLabel(recipe.calories, 'kcal')),
+              _Nutrient('단백질', nutrientLabel(recipe.protein, 'g')),
+              _Nutrient('탄수화물', nutrientLabel(recipe.carbs, 'g')),
+              _Nutrient('나트륨', nutrientLabel(recipe.sodium, 'mg')),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            '공공데이터 제공 수치 · 섭취량에 따라 달라져요.',
+            style: TextStyle(fontSize: 13, color: muted),
+          ),
+        ],
         SectionTitle(
           '준비할 재료',
           trailing: IconButton(
@@ -882,4 +916,37 @@ class _CookingScreenState extends State<CookingScreen> {
       ],
     ),
   );
+}
+
+/// 추천 카드 한 줄 요약. 서버 레시피면 재료로 계산한 값(1인분을 알 때만 1인분, 아니면 전체).
+String cardNutrition(Recipe recipe) {
+  final computed = recipe.computed;
+  if (computed == null) {
+    return '${nutrientLabel(recipe.calories, 'kcal')} · 단백질 ${nutrientLabel(recipe.protein, 'g')}';
+  }
+  final basis = computed.perServing != null ? '1인분' : '전체';
+  return '$basis ${nutrientLabel(computed.shown.energyKcal, 'kcal')} · 단백질 ${nutrientLabel(computed.shown.proteinG, 'g')}';
+}
+
+String computedTitle(ComputedNutrition computed) {
+  final servings = computed.servings;
+  if (computed.perServing == null || servings == null) return '레시피 전체 (재료 기준)';
+  final count = servings == servings.roundToDouble()
+      ? servings.toInt().toString()
+      : servings.toString();
+  return '재료로 계산한 1인분 ($count인분 기준)';
+}
+
+String _computedAmount(ComputedNutrition computed, String key) {
+  final shown = computed.shown;
+  final (value, unit) = switch (key) {
+    'energy_kcal' => (shown.energyKcal, 'kcal'),
+    'protein_g' => (shown.proteinG, 'g'),
+    'carbohydrate_g' => (shown.carbohydrateG, 'g'),
+    _ => (shown.sodiumMg, 'mg'),
+  };
+  final text = nutrientLabel(value, unit);
+  return computed.partialNutrients.contains(key) && value != null
+      ? '$text (일부 재료)'
+      : text;
 }

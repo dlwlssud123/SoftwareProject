@@ -1,3 +1,5 @@
+import 'recipe_record.dart' show ComputedNutrition;
+
 enum MealTime {
   breakfast('아침', '가볍고 든든하게'),
   lunch('점심', '균형 있게 한 끼'),
@@ -50,10 +52,16 @@ class Recipe {
     this.fromServer = false,
     this.imageUrl,
     this.revisionId,
+    this.computed,
   });
   final String id, name, ingredients, method;
   final List<String> steps;
+
+  /// 원천(식품안전나라) 표기 영양 — 1인분 기준이 확인되지 않은 값.
   final double? calories, sodium, protein, carbs, fat;
+
+  /// 서버 레시피의 재료로 계산한 영양. 있으면 화면은 이것을 먼저 보여 준다(레시피 상세 화면과 같은 기준).
+  final ComputedNutrition? computed;
   final Set<String> allergens;
   final bool soft, fromServer;
   final String? imageUrl;
