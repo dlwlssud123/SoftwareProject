@@ -86,7 +86,35 @@ class _Server {
           }
           if (paused != null) await paused!.future;
           Object? data;
-          if (request.path == '$root/posts' && request.method == 'POST') {
+          if (removed && request.path == '$root/posts/${id(10)}') {
+            fail(404);
+            return;
+          }
+          if (request.method == 'PATCH') {
+            final row = submitted.values
+                .where((p) => request.path.endsWith(p['id'] as String))
+                .firstOrNull;
+            if (row == null) {
+              fail(404);
+              return;
+            }
+            final input = request.data as Map;
+            if (stale || input['expected_version'] != row['version']) {
+              fail(409);
+              return;
+            }
+            for (final key in ['category', 'title', 'body']) {
+              row[key] = input[key];
+            }
+            row['version'] = (row['version'] as int) + 1;
+            data = Map<String, dynamic>.of(row);
+            if (loseEditResponse) {
+              loseEditResponse = false;
+              fail(503);
+              return;
+            }
+          } else if (request.path == '$root/posts' &&
+              request.method == 'POST') {
             final body = request.data as Map;
             final key = body['submission_id'] as String;
             if (deletedSubmissions.contains(key)) {
@@ -164,6 +192,8 @@ class _Server {
   final submitted = <String, Map<String, dynamic>>{};
   final deletedSubmissions = <String>{};
   bool loseResponse = false,
+      loseEditResponse = false,
+      removed = false,
       blocked = false,
       denied = false,
       stale = false,
@@ -243,9 +273,208 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
   expect(tester.takeException(), isNull);
 }
 
+Future<_Server> _openEditor(
+  WidgetTester tester, {
+  double scale = 1,
+  bool hidden = false,
+}) async {
+  final server = _Server();
+  server.submitted['seed'] = {
+    ...server.post(10, mine: true),
+    if (hidden) 'status': 'hidden',
+  };
+  await show(
+    tester,
+    CommunityScreen(api: server.api, settings: AppSettings()),
+    scale: scale,
+  );
+  await tap(tester, find.text('내 글'));
+  await tap(tester, find.text('오늘의 식사'));
+  await tap(tester, find.text('내 글 수정'));
+  return server;
+}
+
+Future<void> saveEdit(WidgetTester tester) async {
+  await tap(tester, find.byKey(const Key('community-edit-save')));
+  await tap(tester, find.text('수정 저장'));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   WidgetController.hitTestWarningShouldBeFatal = true;
+  test(
+    'edit sends a versioned allowlisted payload and retains moderation state',
+    () async {
+      final server = _Server();
+      server.submitted['seed'] = {
+        ...server.post(10, mine: true),
+        'status': 'hidden',
+      };
+      final original = await server.api.detail(id(10));
+      final saved = await server.api.edit(
+        original,
+        CommunityCategory.daily,
+        ' 새 제목 ',
+        ' 새 내용 ',
+      );
+      expect(server.requests.last.method, 'PATCH');
+      expect(server.requests.last.data, {
+        'expected_version': 2,
+        'category': 'daily',
+        'title': '새 제목',
+        'body': '새 내용',
+      });
+      expect(saved.status, 'hidden');
+      expect(saved.version, 3);
+    },
+  );
+  for (final scale in [1.0, 1.4]) {
+    testWidgets(
+      'own post edits return to fresh detail and feed at scale $scale',
+      (tester) async {
+        final server = await _openEditor(tester, scale: scale);
+        await tester.enterText(
+          find.byKey(const Key('community-edit-title')),
+          '바꾼 제목',
+        );
+        await tester.enterText(
+          find.byKey(const Key('community-edit-body')),
+          '다시 쓴 이야기',
+        );
+        await tap(tester, find.text('일상 이야기'));
+        await saveEdit(tester);
+        expect(find.text('이야기 수정'), findsNothing);
+        expect(find.text('바꾼 제목'), findsOneWidget);
+        expect(server.submitted.values.single['version'], 3);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('바꾼 제목'), findsOneWidget);
+      },
+    );
+  }
+  testWidgets(
+    'conflicting edit preserves draft and requires explicit current-version adoption',
+    (tester) async {
+      final server = await _openEditor(tester);
+      await tester.enterText(
+        find.byKey(const Key('community-edit-body')),
+        '내가 쓴 내용',
+      );
+      server.stale = true;
+      await saveEdit(tester);
+      expect(find.text('내가 쓴 내용'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('community-edit-save')))
+            .onPressed,
+        isNull,
+      );
+      server.submitted.values.single.addAll({
+        'version': 3,
+        'body': '다른 곳에서 수정한 내용',
+      });
+      await tap(tester, find.text('서버 글 확인하기'));
+      expect(find.text('다른 곳에서 수정한 내용'), findsOneWidget);
+      expect(find.text('내가 쓴 내용'), findsOneWidget);
+      await tap(tester, find.text('내 수정 내용 유지하기'));
+      await tap(tester, find.text('입력 유지'));
+      server.stale = false;
+      await saveEdit(tester);
+      final patches = server.requests
+          .where((r) => r.method == 'PATCH')
+          .toList();
+      expect(patches.length, 2);
+      expect(patches.last.data['expected_version'], 3);
+      expect(find.text('내가 쓴 내용'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'lost edit acknowledgement reads back without a duplicate patch',
+    (tester) async {
+      final server = await _openEditor(tester, hidden: true);
+      await tester.enterText(
+        find.byKey(const Key('community-edit-body')),
+        '저장할 내용',
+      );
+      server.loseEditResponse = true;
+      await saveEdit(tester);
+      await tap(tester, find.text('서버 글 확인하기'));
+      expect(find.text('이야기 수정'), findsNothing);
+      expect(find.text('저장할 내용'), findsOneWidget);
+      expect(server.requests.where((r) => r.method == 'PATCH').length, 1);
+      expect(server.submitted.values.single['status'], 'hidden');
+    },
+  );
+  testWidgets(
+    'readback never discards newer draft edits and latest content needs confirmation',
+    (tester) async {
+      final server = await _openEditor(tester);
+      await tester.enterText(
+        find.byKey(const Key('community-edit-body')),
+        '먼저 보낸 내용',
+      );
+      server.loseEditResponse = true;
+      await saveEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('community-edit-title')),
+        '아직 저장하지 않은 제목',
+      );
+      await tap(tester, find.text('서버 글 확인하기'));
+      expect(find.text('이야기 수정'), findsOneWidget);
+      expect(find.text('아직 저장하지 않은 제목'), findsOneWidget);
+      await tap(tester, find.text('최신 글로 바꾸기'));
+      await tap(tester, find.text('취소'));
+      expect(find.text('아직 저장하지 않은 제목'), findsOneWidget);
+      await tap(tester, find.text('최신 글로 바꾸기'));
+      await tap(tester, find.text('최신 글 가져오기'));
+      expect(find.text('아직 저장하지 않은 제목'), findsNothing);
+      expect(find.text('먼저 보낸 내용'), findsOneWidget);
+      expect(server.requests.where((r) => r.method == 'PATCH').length, 1);
+    },
+  );
+  testWidgets(
+    'deleted posts cannot be resent and unsaved drafts require a leave confirmation',
+    (tester) async {
+      final server = await _openEditor(tester);
+      await tester.enterText(
+        find.byKey(const Key('community-edit-body')),
+        '보존할 수정',
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('취소'));
+      expect(find.text('보존할 수정'), findsOneWidget);
+      server.removed = true;
+      await saveEdit(tester);
+      expect(find.text('보존할 수정'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('community-edit-save')))
+            .onPressed,
+        isNull,
+      );
+      expect(server.requests.where((r) => r.method == 'PATCH').length, 1);
+    },
+  );
+  testWidgets(
+    'account switch hides an editor draft and ignores its late acknowledgement',
+    (tester) async {
+      final server = await _openEditor(tester);
+      await tester.enterText(
+        find.byKey(const Key('community-edit-body')),
+        '이전 계정 수정',
+      );
+      server.paused = Completer<void>();
+      await saveEdit(tester);
+      server.changeOwner(3);
+      await tester.pumpAndSettle();
+      expect(find.text('이전 계정 수정'), findsNothing);
+      server.paused!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('이전 계정 수정'), findsNothing);
+      expect(find.text('글을 수정했어요.'), findsNothing);
+    },
+  );
   test(
     'deleted submissions clear a retained receipt without republishing',
     () async {

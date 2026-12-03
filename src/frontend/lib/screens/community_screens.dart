@@ -4,6 +4,7 @@ import '../data/community_api.dart';
 import '../models/community.dart';
 import '../services/settings.dart';
 import '../widgets/common.dart';
+import 'community_post_edit_screen.dart';
 
 String _message(Object error) =>
     error is ApiException ? error.message : '처리하지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
@@ -370,6 +371,42 @@ class _PostDetailState extends State<_PostDetail> {
     }
   }
 
+  Future<void> _edit(CommunityPost row) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      try {
+        await widget.settings.stop();
+      } on Object {
+        // Optional device speech must not prevent editing a post.
+      }
+      if (!mounted) return;
+      final saved = await Navigator.push<CommunityPost>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => _Identity(
+            api: widget.api,
+            child: CommunityPostEditScreen(api: widget.api, post: row),
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (saved != null) {
+        setState(() {
+          post = saved;
+          error = null;
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('글을 수정했어요.')));
+      } else {
+        await _load();
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _report() async {
     const labels = {
       'spam': '광고·도배',
@@ -440,7 +477,12 @@ class _PostDetailState extends State<_PostDetail> {
               icon: const Icon(Icons.volume_up_outlined),
               label: const Text('읽어주기'),
             ),
-            if (row.isMine)
+            if (row.isMine) ...[
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => _edit(row),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('내 글 수정'),
+              ),
               OutlinedButton.icon(
                 onPressed: busy
                     ? null
@@ -461,8 +503,8 @@ class _PostDetailState extends State<_PostDetail> {
                       },
                 icon: const Icon(Icons.delete_outline),
                 label: const Text('내 글 삭제'),
-              )
-            else ...[
+              ),
+            ] else ...[
               OutlinedButton.icon(
                 onPressed: busy ? null : _report,
                 icon: const Icon(Icons.flag_outlined),
