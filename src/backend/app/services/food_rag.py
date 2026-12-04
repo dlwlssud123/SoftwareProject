@@ -106,14 +106,18 @@ def answer(db, message) -> ChatResult | None:
         and len(selected) == len(shown)
     )
     if not valid:
+        # Reason codes only: no question, answer or source text in logs.
         if shown or generated.citations or has_url:
-            # Reason codes only: no question, answer or source text in logs.
             logger.warning(
                 "Food answer used without sources reason=%s",
                 "url"
                 if has_url
                 else f"citations shown={sorted(shown & {1, 2, 3, 4, 5})}",
             )
+        else:
+            # Strong evidence, but the model judged no source fits the question. Without this
+            # line a plain answer here looks the same as a weak match in the logs.
+            logger.info("Food answer used without sources reason=no_citations")
         # The model answered generally (no matching source) or its numbers do not match the
         # sources: keep the text without numbers or model URLs, attach nothing. No second call.
         plain = SPACES.sub(" ", NUMBER.sub("", URL.sub("", generated.answer))).strip()

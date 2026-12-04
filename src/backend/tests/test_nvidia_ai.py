@@ -267,6 +267,28 @@ def test_welfare_provider_receives_only_question_and_public_evidence(
     assert len(body["messages"]) == 2
 
 
+def test_food_provider_receives_only_question_and_app_sources(configured, monkeypatch):
+    from app.schemas.welfare_chat import WelfareGroundedAnswer
+
+    opener = Mock()
+    opener.open.return_value = reply(
+        '{"answer":"두부조림을 추천해요 [1]. 두부를 간장에 졸여요.","citations":[1]}'
+    )
+    monkeypatch.setattr(nvidia_ai, "build_opener", lambda *_: opener)
+    result = nvidia_ai.food_chat("두부 반찬", "[1] 두부조림 재료와 만드는 법")
+    assert isinstance(result, WelfareGroundedAnswer) and result.citations == [1]
+    body = json.loads(opener.open.call_args.args[0].data)
+    assert len(body["messages"]) == 2
+    assert json.loads(body["messages"][1]["content"]) == {
+        "question": "두부 반찬",
+        "app_sources": "[1] 두부조림 재료와 만드는 법",
+    }
+    # 12/04 실서버 평가: 근거 붙은 답 18개 중 10개가 요리 이름 한 줄이었다.
+    system = body["messages"][0]["content"]
+    assert "요리 이름만 답하지 마세요" in system
+    assert "주재료와 만드는 법의 핵심" in system
+
+
 @pytest.mark.parametrize("separator", ["\n\n", "\n", ""])
 def test_identical_repeated_answer_is_one_answer(configured, monkeypatch, separator):
     # 2026-12-01 server: the model returned the same welfare JSON twice, which

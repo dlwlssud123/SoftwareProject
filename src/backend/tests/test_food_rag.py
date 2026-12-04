@@ -1,4 +1,5 @@
 import copy
+import logging
 from datetime import UTC, datetime
 from unittest.mock import Mock
 
@@ -97,6 +98,25 @@ def test_unverifiable_numbers_keep_the_text_without_sources(
     result = food_rag.answer(Mock(), "고등어 요리")
     assert result.answer == expected
     assert result.sources == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "citations", "reason"),
+    [
+        ("생선은 생강으로 비린내를 잡아요.", [], "reason=no_citations"),
+        ("고등어된장구이를 추천해요 [3].", [3], "reason=citations shown=[3]"),
+    ],
+)
+def test_plain_fallback_logs_only_a_reason_code(
+    food, caplog, answer, citations, reason
+):
+    food["answer"] = WelfareGroundedAnswer(answer=answer, citations=citations)
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        result = food_rag.answer(Mock(), "private-question 고등어 요리")
+    assert result.sources == []
+    assert "Food answer used without sources " + reason in caplog.text
+    assert "private" not in caplog.text and "고등어" not in caplog.text
+    assert "생강" not in caplog.text
 
 
 def test_provider_errors_surface_without_a_second_model_call(food, monkeypatch):
