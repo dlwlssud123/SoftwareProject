@@ -1,3 +1,4 @@
+import hashlib
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -82,6 +83,72 @@ def test_soft_food_and_simple_meal_labels_are_distinct():
         "5": (False, False),
         "6": (True, False),
     }
+
+
+def _simple(recipe_id, name, ingredients, category="반찬"):
+    row = {
+        "RCP_SEQ": recipe_id,
+        "RCP_NM": name,
+        "RCP_PAT2": category,
+        "RCP_PARTS_DTLS": ingredients,
+        "MANUAL01": "1. 재료를 익힌다.",
+    }
+    return RecipeRecord.model_validate(to_api_record(check_recipe(row), row, None))
+
+
+def test_equal_scores_are_ordered_per_user_day_not_by_recipe_number():
+    recipes = [
+        _simple(str(no), f"검증밥{no}", "시금치 50g", "밥") for no in range(1, 13)
+    ]
+    payload = RecipeRecommendationRequest(meal_time="dinner", limit=3)
+
+    def picks(seed):
+        ranked = recommend(recipes, payload, Preferences(), [], {}, [], set(), seed)
+        return [match.record.recipe_id for match in ranked]
+
+    seed = "user-a:2026-12-03:dinner"
+    assert picks(seed) == picks(seed)  # 같은 사람·같은 날·같은 끼니는 그대로
+    assert (
+        picks(seed)
+        == sorted(
+            (str(no) for no in range(1, 13)),
+            key=lambda rid: hashlib.sha256(f"{seed}:{rid}".encode()).hexdigest(),
+        )[:3]
+    )
+    others = {
+        tuple(picks(f"user-{who}:2026-12-0{day}:dinner"))
+        for who in "abcde"
+        for day in (3, 4)
+    }
+    assert len(others) > 1  # 사람·날마다 다른 레시피
+    assert picks(None) == ["1", "2", "3"]  # 시드 없이 부르면 예전처럼 번호 순
+
+
+def test_excluded_ingredient_naming_an_allergen_drops_other_names_of_it():
+    recipes = [
+        _simple("1", "삼겹살구이", "삼겹살 100g"),
+        _simple("2", "제육볶음", "돼지고기 100g, 양파 50g"),
+        _simple("3", "쇠고기무국", "쇠고기 50g, 무 100g", "국&찌개"),
+        _simple("4", "두부조림", "두부 100g, 간장 10g"),
+        _simple("5", "오이덮밥", "오이 100g", "밥"),
+    ]
+    payload = RecipeRecommendationRequest(
+        meal_time="dinner", exclude_ingredients=["돼지고기", "소고기", "오이"], limit=5
+    )
+    ranked = recommend(recipes, payload, Preferences(), [], {}, [], set())
+    assert [match.record.recipe_id for match in ranked] == ["4"]
+    # 프로필의 제외 재료도 같다. 알레르기 이름이 아닌 낱말은 예전처럼 글자로만 거른다.
+    payload = RecipeRecommendationRequest(meal_time="dinner", limit=5)
+    ranked = recommend(
+        recipes,
+        payload,
+        Preferences(excluded_ingredients=["계란", "돼지 고기"]),
+        [],
+        {},
+        [],
+        set(),
+    )
+    assert [match.record.recipe_id for match in ranked] == ["3", "4", "5"]
 
 
 def _with_density(recipe_id, source_sodium, sodium=None, carbohydrate=None):
@@ -244,7 +311,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
         data = response.json()["data"]
-        assert data["rules_version"] == "meal-rules-6"
+        assert data["rules_version"] == "meal-rules-7"
         run_id = UUID(data["recommendation_id"])
         run = db.get(RecommendationRun, run_id)
         assert run.user_id == UUID(user["user_id"])
@@ -400,6 +467,10 @@ def test_recommendations_use_own_profile_and_confirmed_history(
             "data"
         ]["items"][0]["item"]["recipe_id"]
         assert len({first_id, next_id, third_id}) == 3
+
+
+def _names(data):
+    return [item["item"]["name"].replace(" ", "") for item in data["items"]]
 
 
 def _food_id(db):

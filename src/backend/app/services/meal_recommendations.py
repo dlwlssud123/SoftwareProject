@@ -1,14 +1,20 @@
+import hashlib
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from hashlib import sha256
 from statistics import median
+from typing import get_args
 from uuid import UUID
 
 from agetech_data.nutrition.match import prep_alias
 from agetech_data.textutil import nfc
 
-from app.schemas.catalog import RecipeRecommendationRequest, RecipeRecord, SeasonalMatch
+from app.schemas.catalog import (
+    Allergen,
+    RecipeRecommendationRequest,
+    RecipeRecord,
+    SeasonalMatch,
+)
 from app.schemas.profile import Preferences
 from app.services.recipe_suitability import (
     familiar_home_meal,
@@ -18,7 +24,7 @@ from app.services.recipe_suitability import (
     suitable_for_meal,
 )
 
-RULES_VERSION = "meal-rules-6"
+RULES_VERSION = "meal-rules-7"
 # Compare the portion-free values of the ingredient-based nutrition
 # (food_nutrition_contract.md 3.2). The public per-serving figures have no
 # serving basis and the ingredient lists feed different numbers of people, so
@@ -39,6 +45,26 @@ INGREDIENT_ALIASES = {"계란": "달걀"}
 
 def _key(text: str | None) -> str:
     return "".join(nfc(text).casefold().split())
+
+
+# An excluded ingredient that names an allergen category also drops recipes whose
+# ingredient-name allergen check detected it: '돼지고기' must catch 삼겹살·베이컨, and
+# '소고기' must catch recipes written with 쇠고기 — plain substring matching misses them.
+ALLERGEN_WORDS = {_key(name): name for name in get_args(Allergen)} | {
+    "소고기": "쇠고기",
+    "달걀": "알류",
+    "계란": "알류",
+}
+
+
+def _tie_break(seed: str | None, recipe_id: str) -> tuple:
+    # Equal scores used to fall back to the lowest recipe number, so every user got
+    # the same few low-numbered recipes. A per user/day/meal seed keeps one user's
+    # list stable within the day while different users and days see other recipes.
+    if seed is None:
+        return (int(recipe_id.rsplit(":", 1)[-1]), recipe_id)
+    digest = hashlib.sha256(f"{seed}:{recipe_id}".encode()).hexdigest()
+    return (digest, recipe_id)
 
 
 def _ingredient_keys(name: str) -> set[str]:
@@ -106,14 +132,21 @@ def recommend(
     seasonal: dict[UUID, list[SeasonalMatch]],
     recently_featured: Iterable[tuple[str, str]],
     recently_eaten_revisions: set[UUID],
+    seed: str | None = None,
     *,
     variation_seed: str = "",
 ) -> list[Candidate]:
+    excluded_names = (*payload.exclude_ingredients, *preferences.excluded_ingredients)
     exclusions = {
         key
-        for name in (*payload.exclude_ingredients, *preferences.excluded_ingredients)
+        for name in excluded_names
         for key in {_key(name), *_ingredient_keys(name)}
         if key
+    }
+    excluded_allergens = {
+        ALLERGEN_WORDS[key]
+        for name in excluded_names
+        if (key := _key(name)) in ALLERGEN_WORDS
     }
     preferred = tuple(
         dict.fromkeys(
@@ -149,6 +182,8 @@ def recommend(
             not ingredients
             or any(name in source for name in exclusions for source in ingredient_text)
         ):
+            continue
+        if excluded_allergens & {d.allergen for d in record.allergens.detected}:
             continue
         names_by_key = {
             key: item.name
@@ -243,13 +278,7 @@ def recommend(
             eligible,
             key=lambda entry: (
                 -entry.score + 4 * used_categories[entry.category],
-                sha256(
-                    f"{variation_seed}:{entry.record.recipe_id}".encode()
-                ).hexdigest()
-                if variation_seed
-                else "",
-                int(entry.record.recipe_id),
-                entry.record.recipe_id,
+                *_tie_break(variation_seed or seed, entry.record.recipe_id),
             ),
         )
         pool.remove(best)

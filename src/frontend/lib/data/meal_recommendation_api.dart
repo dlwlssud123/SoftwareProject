@@ -1,4 +1,5 @@
 import '../core/network/api_client.dart';
+import '../models/recipe_record.dart' show ComputedNutrition;
 import '../models/recommendations.dart';
 import '../models/shopping_link.dart';
 import 'guest_session.dart';
@@ -84,6 +85,10 @@ class MealRecommendationApi {
               : _object(item['source'])['revision_id'],
         ),
         imageUrl: _httpsUrl(image)?.toString(),
+        computed: switch (item['computed_nutrition']) {
+          null => null,
+          final block => ComputedNutrition.fromJson(_object(block)),
+        },
       ),
       _strings(json['reasons']),
       softMatch: preferences?.contains('soft_food'),
