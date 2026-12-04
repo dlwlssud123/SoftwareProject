@@ -266,6 +266,14 @@ Future<void> show(WidgetTester tester, Widget child, {double scale = 1}) async {
 }
 
 Future<void> tap(WidgetTester tester, Finder finder) async {
+  // Large text can keep later ListView children outside the built viewport.
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -328,7 +336,7 @@ void main() {
       expect(saved.version, 3);
     },
   );
-  for (final scale in [1.0, 1.4]) {
+  for (final scale in [1.0, 1.4, 1.8]) {
     testWidgets(
       'own post edits return to fresh detail and feed at scale $scale',
       (tester) async {
@@ -373,7 +381,7 @@ void main() {
         'version': 3,
         'body': '다른 곳에서 수정한 내용',
       });
-      await tap(tester, find.text('서버 글 확인하기'));
+      await tap(tester, find.text('게시된 글 확인하기'));
       expect(find.text('다른 곳에서 수정한 내용'), findsOneWidget);
       expect(find.text('내가 쓴 내용'), findsOneWidget);
       await tap(tester, find.text('내 수정 내용 유지하기'));
@@ -398,7 +406,7 @@ void main() {
       );
       server.loseEditResponse = true;
       await saveEdit(tester);
-      await tap(tester, find.text('서버 글 확인하기'));
+      await tap(tester, find.text('게시된 글 확인하기'));
       expect(find.text('이야기 수정'), findsNothing);
       expect(find.text('저장할 내용'), findsOneWidget);
       expect(server.requests.where((r) => r.method == 'PATCH').length, 1);
@@ -419,7 +427,7 @@ void main() {
         find.byKey(const Key('community-edit-title')),
         '아직 저장하지 않은 제목',
       );
-      await tap(tester, find.text('서버 글 확인하기'));
+      await tap(tester, find.text('게시된 글 확인하기'));
       expect(find.text('이야기 수정'), findsOneWidget);
       expect(find.text('아직 저장하지 않은 제목'), findsOneWidget);
       await tap(tester, find.text('최신 글로 바꾸기'));
@@ -595,7 +603,7 @@ void main() {
       expect(server.requests.length, 1);
     },
   );
-  for (final scale in [1.0, 1.4]) {
+  for (final scale in [1.0, 1.4, 1.8]) {
     testWidgets(
       'write, confirm public posting, inspect and delete at scale $scale',
       (tester) async {

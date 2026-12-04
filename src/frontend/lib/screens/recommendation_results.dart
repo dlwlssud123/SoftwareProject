@@ -178,7 +178,7 @@ class RecommendationResults extends StatelessWidget {
           Text(
             welfare
                 ? '출처: 복지로 중앙부처복지서비스 API\n전국 사업을 안내해요. 지역별 추가 사업은 포함하지 않아요.'
-                : '출처: 식품안전나라 COOKRCP01 API\n알레르기 표기는 재료명 기반이며 원문도 확인해 주세요.',
+                : '공공데이터로 제공된 요리를 추천해 드려요.\n각 요리에서 출처와 알레르기 재료를 확인해 주세요.',
             style: const TextStyle(fontSize: 13, height: 1.6, color: muted),
           ),
         ],
@@ -685,12 +685,9 @@ class RecipeDetail extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         TextButton.icon(
-          onPressed: () => openLink(
-            context,
-            Uri.parse('https://www.foodsafetykorea.go.kr/'),
-          ),
+          onPressed: () => openLink(context, recipe.sourceUrl),
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
-          label: const Text('출처: 식품안전나라'),
+          label: Text('출처: ${recipe.sourceLabel}'),
         ),
       ],
     ),

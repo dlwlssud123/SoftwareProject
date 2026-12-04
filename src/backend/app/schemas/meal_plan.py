@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BeforeValidator, Field, model_validator
 
+from app.core.recipe_sources import RECIPE_ID_PATTERN
 from app.schemas.catalog import ContractModel
 from app.schemas.common import SuccessResponse
 
@@ -28,7 +29,7 @@ class MealSlot(StrEnum):
 
 
 class MealPlanSave(ContractModel):
-    recipe_id: str = Field(pattern=r"^[0-9]+$", max_length=64)
+    recipe_id: str = Field(pattern=RECIPE_ID_PATTERN, max_length=64)
     recipe_revision_id: UUID | None = None
 
 
@@ -37,7 +38,7 @@ DailyMealSlot = Literal["breakfast", "lunch", "dinner"]
 
 class DailyMealChoice(ContractModel):
     meal_slot: DailyMealSlot
-    recipe_id: str = Field(pattern=r"^[0-9]+$", max_length=64)
+    recipe_id: str = Field(pattern=RECIPE_ID_PATTERN, max_length=64)
     recipe_revision_id: UUID
 
 

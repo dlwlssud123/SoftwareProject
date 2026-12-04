@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.recipes import active_recipes, matches_allergies, recipe_record
 from app.core.auth import CurrentAuth, DbSession
 from app.core.errors import AppError
+from app.core.recipe_sources import public_recipe_id
 from app.models import (
     FoodRevision,
     MealLog,
@@ -106,8 +107,8 @@ def recommend_meal(
             )
             .limit(2)
         )
-        recently_featured = db.execute(
-            select(Recipe.source_id, RecipeRevision.name)
+        recently_featured_rows = db.execute(
+            select(Recipe.provider, Recipe.source_id, RecipeRevision.name)
             .join(RecipeRevision, Recipe.id == RecipeRevision.recipe_id)
             .join(
                 RecommendationItem,
@@ -118,6 +119,10 @@ def recommend_meal(
                 RecommendationItem.rank <= 3,
             )
         ).all()
+        recently_featured = [
+            (public_recipe_id(provider, source_id), name)
+            for provider, source_id, name in recently_featured_rows
+        ]
         seasonal = defaultdict(list)
         for revision_id, name, source_url, shopping_url, food_id, month in db.execute(
             select(

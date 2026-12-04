@@ -77,7 +77,7 @@ def test_soft_food_and_simple_meal_labels_are_distinct():
         for match in ranked
     } == {
         "1": (False, False),  # Missing steps cannot qualify as simple.
-        "2": (True, False),  # A soft side dish is not a complete quick meal.
+        "2": (True, True),  # Quick egg dishes are explicitly served with rice.
         "3": (False, False),
         "4": (True, True),  # Five steps can still make a familiar quick meal.
         "5": (False, False),
@@ -247,7 +247,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         ("4", "오이볶음", "오이 100g", "반찬"),
         ("5", "당근밥", "당근 100g", "밥"),
         ("6", "쌀 죽", "쌀 100g, 물 200ml", "밥"),
-        ("7", "오이밥", "쌀 100g, 오이 100g", "밥"),
+        ("7", "오이비빔밥", "쌀 100g, 오이 100g", "밥"),
     ]
     path = snapshot(
         tmp_path,
@@ -325,7 +325,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
             )
         ] == [1, 2]
         assert [item["item"]["name"].replace(" ", "") for item in data["items"]] == [
-            "오이밥",
+            "오이비빔밥",
             "쌀죽",
         ]
         assert "좋아하는 재료 오이가 들어 있어요." in data["items"][0]["reasons"]
@@ -338,7 +338,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         data = client.post(PATH, json=payload, headers=headers).json()["data"]
         assert [item["item"]["name"].replace(" ", "") for item in data["items"]] == [
             "쌀죽",
-            "오이밥",
+            "오이비빔밥",
         ]
         assert any("최근 식사 기록" in reason for reason in data["items"][0]["reasons"])
         assert "2" in {
@@ -446,8 +446,8 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert first_choice["item"]["recipe_id"] == "3"
         assert "좋아하는 재료 두부가 들어 있어요." in first_choice["reasons"]
         assert "밥과 함께 드실 수 있는 메뉴예요." in first_choice["reasons"]
-        assert first_choice["matched_preferences"] == []
-        assert any("간단한 한 끼 조건" in warning for warning in first["warnings"])
+        assert first_choice["matched_preferences"] == ["simple_cooking"]
+        assert not any("간단한 한 끼 조건" in warning for warning in first["warnings"])
         excluded = client.post(
             PATH,
             json={**other_payload, "exclude_allergens": ["대두"]},

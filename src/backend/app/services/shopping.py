@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 from sqlalchemy import case, select
 
-from app.jobs.import_public_data import RECIPE_PROVIDER
+from app.core.recipe_sources import RECIPE_PROVIDERS, public_recipe_id
 from app.models import (
     MealPlanEntry,
     Recipe,
@@ -120,7 +120,7 @@ def build_shopping_list(db, user_id, plan_date):
         .where(
             MealPlanEntry.user_id == user_id,
             MealPlanEntry.plan_date == plan_date,
-            Recipe.provider == RECIPE_PROVIDER,
+            Recipe.provider.in_(RECIPE_PROVIDERS),
         )
         .order_by(
             case(
@@ -164,7 +164,7 @@ def build_shopping_list(db, user_id, plan_date):
             ShoppingSource(
                 plan_entry_id=entry.id,
                 meal_slot=entry.meal_slot,
-                recipe_id=recipe.source_id,
+                recipe_id=public_recipe_id(recipe.provider, recipe.source_id),
                 recipe_name=revision.name,
                 recipe_revision_id=revision.id,
                 ingredient_id=ingredient.id,

@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.core.recipe_sources import RECIPE_ID_PATTERN
 from app.schemas.common import SuccessResponse
 
 
@@ -226,16 +227,22 @@ class RecipeQuality(ContractModel):
 
 class RecipeSource(ContractModel):
     provider: str | None
-    service: Literal["COOKRCP01"]
+    service: Literal["COOKRCP01", "EPIS_RECIPE"]
     source_id: str
     fetched_at: AwareDatetime | None
     raw_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     revision_id: UUID | None = None
 
 
+class RecipePreparation(ContractModel):
+    cooking_minutes: int | None = Field(default=None, ge=1)
+    difficulty: str | None = None
+    cuisine: str | None = None
+
+
 class RecipeRecord(ContractModel):
     # Preserve the data team's public source ID, independent of internal DB UUIDs.
-    recipe_id: str = Field(pattern=r"^[0-9]+$")
+    recipe_id: str = Field(pattern=RECIPE_ID_PATTERN)
     name: str
     category: str | None
     cooking_method: str | None
@@ -252,6 +259,7 @@ class RecipeRecord(ContractModel):
     allergens: RecipeAllergens
     quality: RecipeQuality
     source: RecipeSource
+    preparation: RecipePreparation | None = None
 
 
 WelfareScope = Literal["central_nationwide", "local"]

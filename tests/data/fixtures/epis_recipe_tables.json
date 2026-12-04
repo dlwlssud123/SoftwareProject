@@ -1,0 +1,16 @@
+{
+  "basic": [
+    {"ROW_NUM": 1, "RECIPE_ID": 1, "RECIPE_NM_KO": "검증닭고기덮밥", "NATION_NM": "한식", "TY_NM": "밥", "COOKING_TIME": "20분", "QNT": "2인분", "LEVEL_NM": "초보환영", "CALORIE": "520Kcal"},
+    {"ROW_NUM": 2, "RECIPE_ID": 2, "RECIPE_NM_KO": "검증파스타", "NATION_NM": "이탈리아", "TY_NM": "만두/면류", "COOKING_TIME": "30분", "QNT": "4인분", "LEVEL_NM": "보통", "CALORIE": "600Kcal"}
+  ],
+  "ingredients": [
+    {"ROW_NUM": 1, "RECIPE_ID": 1, "IRDNT_SN": 1, "IRDNT_NM": "닭고기", "IRDNT_CPCTY": "100g", "IRDNT_TY_NM": "주재료"},
+    {"ROW_NUM": 2, "RECIPE_ID": 1, "IRDNT_SN": 2, "IRDNT_NM": "쌀", "IRDNT_CPCTY": "80g", "IRDNT_TY_NM": "주재료"},
+    {"ROW_NUM": 3, "RECIPE_ID": 2, "IRDNT_SN": 3, "IRDNT_NM": "국수", "IRDNT_CPCTY": "1/2봉", "IRDNT_TY_NM": "주재료"}
+  ],
+  "steps": [
+    {"ROW_NUM": 1, "RECIPE_ID": 1, "COOKING_NO": 1, "COOKING_DC": "닭고기를 익힌다.", "STEP_TIP": ""},
+    {"ROW_NUM": 2, "RECIPE_ID": 1, "COOKING_NO": 2, "COOKING_DC": "밥 위에 닭고기를 담는다.", "STEP_TIP": ""},
+    {"ROW_NUM": 3, "RECIPE_ID": 2, "COOKING_NO": 1, "COOKING_DC": "국수를 삶는다.", "STEP_TIP": ""}
+  ]
+}

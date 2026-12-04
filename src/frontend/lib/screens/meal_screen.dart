@@ -227,7 +227,7 @@ class _MealScreenState extends State<MealScreen> {
         ),
       const SizedBox(height: 8),
       Text(
-        _mealApi == null ? '식품안전나라 API 데이터 · 추천 규칙은 발표용 예시' : '식품안전나라 API 데이터',
+        _mealApi == null ? '공공데이터 요리 · 추천 규칙은 발표용 예시' : '공공데이터 요리 추천',
         style: const TextStyle(fontSize: 13, color: muted),
       ),
     ],

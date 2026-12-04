@@ -36,6 +36,7 @@ NUTRITION_RAW = NUTRITION_RAW_DIR / "foodntr_v03_representative.json"
 
 # 갱신 수집 원본(최신본) — gitignore 대상. 판본 스냅샷은 각 폴더의 snapshots/<소스>/ 아래
 RECIPES_COLLECTED = REPO_ROOT / "data" / "raw" / "recipes" / "cookrcp01_all.json"
+EPIS_RECIPES_RAW = REPO_ROOT / "data" / "raw" / "recipes" / "epis_recipes.json"
 WELFARE_RAW_DIR = REPO_ROOT / "data" / "raw" / "welfare"
 WELFARE_CENTRAL_RAW = WELFARE_RAW_DIR / "central_elderly.json"
 WELFARE_LOCAL_RAW = WELFARE_RAW_DIR / "local_elderly.json"

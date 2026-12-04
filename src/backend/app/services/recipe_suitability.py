@@ -30,6 +30,15 @@ _DESSERT = (
     "식혜",
 )
 _FAMILIAR = (
+    "쌀밥",
+    "현미밥",
+    "잡곡밥",
+    "보리밥",
+    "콩밥",
+    "흑미밥",
+    "감자밥",
+    "고구마밥",
+    "버섯밥",
     "볶음밥",
     "비빔밥",
     "콩나물밥",
@@ -218,14 +227,20 @@ def familiar_home_meal(record: RecipeRecord) -> bool:
     return (
         recipe_group(record) != "dessert"
         and not any(word in name for word in _UNFAMILIAR)
-        and (name.endswith("밥") or any(name.endswith(word) for word in _FAMILIAR))
+        and any(name.endswith(word) for word in _FAMILIAR)
     )
 
 
 def simple_meal(record: RecipeRecord) -> bool:
     # A short side-dish recipe is still not a quick meal. Existing public sources
     # do not consistently give durations, so never invent a number of minutes.
-    if recipe_group(record) not in ("rice", "noodles", "soup"):
+    if recipe_group(record) not in ("rice", "noodles", "soup", "protein"):
+        return False
+    preparation = record.preparation
+    if preparation and (
+        (preparation.cooking_minutes is not None and preparation.cooking_minutes > 30)
+        or preparation.difficulty in ("어려움", "고급", "어려워요")
+    ):
         return False
     if (
         not familiar_home_meal(record)

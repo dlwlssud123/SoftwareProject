@@ -5,7 +5,24 @@ from agetech_data.recipes.validate import check_recipe
 from app.schemas.catalog import RecipeRecommendationRequest, RecipeRecord
 from app.schemas.profile import Preferences
 from app.services.meal_recommendations import recommend
-from app.services.recipe_suitability import recipe_group, simple_meal, suitable_for_meal
+from app.services.recipe_suitability import (
+    familiar_home_meal,
+    recipe_group,
+    simple_meal,
+    suitable_for_meal,
+)
+
+
+def test_explicit_preparation_time_and_difficulty_limit_simple_meals():
+    from app.schemas.catalog import RecipePreparation
+
+    record = dish(1, "달걀볶음밥")
+    record.preparation = RecipePreparation(cooking_minutes=20, difficulty="초보환영")
+    assert simple_meal(record)
+    record.preparation = RecipePreparation(cooking_minutes=60)
+    assert not simple_meal(record)
+    record.preparation = RecipePreparation(cooking_minutes=20, difficulty="어려움")
+    assert not simple_meal(record)
 
 
 def dish(
@@ -71,6 +88,7 @@ def test_simple_meals_include_familiar_complete_meals_and_honor_both_favorites()
     plain = dish(2, "달걀볶음밥")
     assert simple_meal(chicken)
     assert simple_meal(plain)
+    assert simple_meal(dish(6, "두부구이", "반찬", "두부 100g", method="굽기"))
     assert not simple_meal(dish(3, "오이무침", "반찬", "오이 100g", steps=1))
     assert not simple_meal(dish(4, "깐풍파스타", "일품"))
     assert not simple_meal(dish(5, "닭고기덮밥", method="튀기기"))
@@ -108,3 +126,33 @@ def test_snacks_remain_available_without_being_promoted_to_meals():
     cake = dish(1, "사과 케이크", "후식")
     assert suitable_for_meal(cake, "snack")
     assert not suitable_for_meal(cake, "dinner")
+
+
+def test_rice_suffix_does_not_make_an_unfamiliar_dish_a_home_meal():
+    assert not familiar_home_meal(dish(30, "꽃밥"))
+    assert familiar_home_meal(dish(31, "감자밥"))
+
+
+def test_simple_meal_pool_preserves_favorites_without_picking_complex_alternatives():
+    records = [
+        dish(1, "닭고기감자덮밥", ingredients="닭가슴살 100g, 감자 100g, 쌀 100g"),
+        dish(2, "감자국", "국&찌개", "감자 100g, 두부 100g"),
+        dish(3, "달걀볶음밥"),
+        dish(
+            4,
+            "닭고기감자비빔밥",
+            ingredients="닭고기 100g, 감자 100g, 쌀 100g",
+            steps=12,
+        ),
+        dish(5, "카레닭 룰라이드", "일품", "닭고기 100g, 감자 100g", steps=8),
+    ]
+    request = RecipeRecommendationRequest(
+        meal_time="lunch",
+        simple_cooking=True,
+        preferred_ingredients=["닭고기", "감자"],
+        limit=3,
+    )
+    ranked = recommend(records, request, Preferences(), [], {}, [], set())
+    assert ranked[0].record.recipe_id == "1"
+    assert {entry.record.recipe_id for entry in ranked} == {"1", "2", "3"}
+    assert all(entry.simple_match for entry in ranked)

@@ -268,10 +268,19 @@ def recommend(
     used_names: set[str] = set()
     results = []
     while pool and len(results) < payload.limit:
+        # Honor quick-meal intent before novelty/favorite scores. Favorites still
+        # rank within this pool; only a shortage permits a clearly warned fallback.
+        available = (
+            [entry for entry in pool if entry.simple_match]
+            if payload.simple_cooking
+            else pool
+        ) or pool
         # Two familiar dishes followed by one discovery, when both groups exist.
         # All candidates have already passed meal-time and exclusion checks.
         familiar_slot = len(results) % 3 != 2
-        eligible = [entry for entry in pool if entry.familiar == familiar_slot] or pool
+        eligible = [
+            entry for entry in available if entry.familiar == familiar_slot
+        ] or available
         fresh = [entry for entry in eligible if not entry.was_featured]
         eligible = fresh or eligible
         best = min(

@@ -9,7 +9,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.auth import DbSession
 from app.core.errors import AppError
-from app.jobs.import_public_data import RECIPE_PROVIDER
+from app.core.recipe_sources import (
+    EPIS_RECIPE_PROVIDER,
+    RECIPE_ID_PATTERN,
+    RECIPE_PROVIDERS,
+    public_recipe_id,
+    recipe_identity,
+)
 from app.models import DataImportRun, Recipe, RecipeComputedNutrition, RecipeRevision
 from app.models.recipe_nutrition import DENSITY_COLUMNS
 from app.schemas.catalog import (
@@ -45,7 +51,8 @@ def active_recipes():
             RecipeComputedNutrition.recipe_revision_id == RecipeRevision.id,
         )
         .where(
-            Recipe.provider == RECIPE_PROVIDER, RecipeRevision.quality_status != "hold"
+            Recipe.provider.in_(RECIPE_PROVIDERS),
+            RecipeRevision.quality_status != "hold",
         )
     )
 
@@ -66,14 +73,23 @@ def recipe_record(
     inputs: dict,
     computed: RecipeComputedNutrition | None = None,
 ) -> RecipeRecord:
-    source_meta = inputs.get("recipes", {}).get("meta", {})
+    dataset = "epis_recipes" if recipe.provider == EPIS_RECIPE_PROVIDER else "recipes"
+    source_meta = inputs.get(dataset, {}).get("meta", {})
     checked = check_recipe(revision.effective)
     data = to_api_record(checked, revision.effective, source_meta)
     data["source"].update(
         provider=recipe.provider,
+        source_id=recipe.source_id,
         raw_sha256=revision.raw_sha256,
         revision_id=revision.id,
     )
+    data["recipe_id"] = public_recipe_id(recipe.provider, recipe.source_id)
+    if recipe.provider == EPIS_RECIPE_PROVIDER:
+        data["source"]["service"] = "EPIS_RECIPE"
+        data["preparation"] = {
+            key: revision.effective.get("EPIS_META", {}).get(key)
+            for key in ("cooking_minutes", "difficulty", "cuisine")
+        }
     data["quality"]["status"] = revision.quality_status
     if computed is not None:
         data["computed_nutrition"] = computed_nutrition_block(
@@ -108,7 +124,7 @@ def list_recipes(
         stmt = stmt.where(RecipeRevision.category == query.category)
     if query.cooking_method:
         stmt = stmt.where(RecipeRevision.method == query.cooking_method)
-    ordered = stmt.order_by(Recipe.source_id)
+    ordered = stmt.order_by(Recipe.source_id, Recipe.provider)
     try:
         if query.exclude_allergens or query.meal_group or query.meal_time:
             excluded = set(query.exclude_allergens)
@@ -151,12 +167,15 @@ def list_recipes(
 )
 def get_recipe(
     request: Request,
-    recipe_id: Annotated[str, Path(pattern=r"^[0-9]+$", max_length=64)],
+    recipe_id: Annotated[str, Path(pattern=RECIPE_ID_PATTERN, max_length=64)],
     db: DbSession,
 ):
+    provider, source_id = recipe_identity(recipe_id)
     try:
         row = db.execute(
-            active_recipes().where(Recipe.source_id == recipe_id)
+            active_recipes().where(
+                Recipe.provider == provider, Recipe.source_id == source_id
+            )
         ).one_or_none()
     except SQLAlchemyError:
         raise _unavailable() from None

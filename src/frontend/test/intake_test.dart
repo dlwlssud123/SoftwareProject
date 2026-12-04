@@ -351,7 +351,11 @@ class _Server {
   };
 }
 
-Future<void> _pump(WidgetTester tester, Widget home) async {
+Future<void> _pump(
+  WidgetTester tester,
+  Widget home, {
+  double scale = 1.4,
+}) async {
   tester.view.physicalSize = const Size(320, 720);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -361,7 +365,7 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(
           context,
-        ).copyWith(textScaler: const TextScaler.linear(1.4)),
+        ).copyWith(textScaler: TextScaler.linear(scale)),
         child: child!,
       ),
       home: home,
@@ -788,6 +792,7 @@ void main() {
             ),
           ),
         ),
+        scale: 1.8,
       );
       await tester.tap(find.text('분석 시작'));
       await tester.pumpAndSettle();
@@ -839,6 +844,7 @@ void main() {
           ], '사진으로 찾은 후보예요.'),
           api: server.api,
         ),
+        scale: 1.8,
       );
       await tester.ensureVisible(find.byKey(ObjectKey(first)));
       await tester.pumpAndSettle();

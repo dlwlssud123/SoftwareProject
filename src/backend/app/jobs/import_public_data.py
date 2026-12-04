@@ -27,6 +27,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.recipe_sources import LEGACY_RECIPE_PROVIDER, RECIPE_PROVIDERS
 from app.models import (
     DataImportRun,
     Food,
@@ -45,7 +46,7 @@ PARSER_VERSION = "public-data-v1"
 #     분량 글자 안에 남은 재료 경고 ingredient_item_in_amount (agetech_data.recipes.ingredients)
 # v6: 재료 목록이 다른 요리의 것인 레시피 보류 ingredients_other_dish (recipe_ingredient_mismatch.json)
 RECIPE_VALIDATION_VERSION = "recipe-validation-v6"
-RECIPE_PROVIDER = "foodsafetykorea:COOKRCP01"
+RECIPE_PROVIDER = LEGACY_RECIPE_PROVIDER
 FOOD_PROVIDER = "data.go.kr:FoodNtrCpntDbInfo03"
 RECIPE_NUTRIENTS = {
     "source_energy_kcal": "INFO_ENG",
@@ -256,7 +257,7 @@ def apply_import(session: Session, plan: ImportPlan) -> dict:
             "new_food_revisions": 0,
         }
     history = list(session.scalars(select(DataImportRun.inputs)))
-    for dataset in ("recipes", "nutrition"):
+    for dataset in ("recipes", "nutrition", "epis_recipes"):
         if dataset not in plan.inputs:
             continue
         incoming = snapshot_time(plan.inputs[dataset]["meta"])
@@ -281,15 +282,18 @@ def apply_import(session: Session, plan: ImportPlan) -> dict:
     session.flush()
     new_recipes = new_recipe_revisions = new_foods = new_food_revisions = 0
     for entry in plan.recipes:
+        provider = entry.get("provider", RECIPE_PROVIDER)
+        if provider not in RECIPE_PROVIDERS:
+            raise ValueError("Unsupported recipe provider")
         recipe = session.scalar(
             select(Recipe).where(
-                Recipe.provider == RECIPE_PROVIDER,
+                Recipe.provider == provider,
                 Recipe.source_id == entry["source_id"],
             )
         )
         if recipe is None:
             recipe = Recipe(
-                id=uuid.uuid4(), provider=RECIPE_PROVIDER, source_id=entry["source_id"]
+                id=uuid.uuid4(), provider=provider, source_id=entry["source_id"]
             )
             session.add(recipe)
             session.flush()

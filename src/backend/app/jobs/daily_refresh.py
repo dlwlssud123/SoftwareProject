@@ -123,8 +123,13 @@ def build_steps(
         ("import_welfare", (paths.WELFARE_CENTRAL_RAW, paths.WELFARE_LOCAL_RAW)),
     ]
     if not welfare_only:
+        imports.append(
+            ("import_public_data", (paths.RECIPES_ALL_RAW, paths.NUTRITION_RAW))
+        )
+        # Explicit opt-in only after all three EPIS service approvals and review.
+        if sources and "epis_recipes" in sources:
+            imports.append(("import_epis_recipes", (paths.EPIS_RECIPES_RAW,)))
         imports += [
-            ("import_public_data", (paths.RECIPES_ALL_RAW, paths.NUTRITION_RAW)),
             ("import_meal_facilities", (paths.FREE_MEAL_RAW,)),
             ("import_seasonal", (paths.SEASONAL_RAW,)),
             ("map_recipe_foods", ()),

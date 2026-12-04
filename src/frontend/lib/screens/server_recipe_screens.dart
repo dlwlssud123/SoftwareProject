@@ -231,7 +231,7 @@ class _ServerRecipeListState extends State<ServerRecipeList> {
             ),
           const SizedBox(height: 12),
           const Text(
-            '출처: 식품안전나라 COOKRCP01\n열량은 재료로 계산한 값이에요. 계산 전인 레시피는 원문 표기를 보여드려요.',
+            '공공데이터로 제공된 요리예요. 각 요리에서 출처를 확인할 수 있어요.\n열량은 재료로 계산한 값이에요. 계산 전인 레시피는 확인 가능한 원문 표기를 보여드려요.',
             style: TextStyle(fontSize: 13, color: muted, height: 1.6),
           ),
         ],
@@ -500,12 +500,9 @@ class _RecipeBody extends StatelessWidget {
         ],
         const SizedBox(height: 20),
         TextButton.icon(
-          onPressed: () => openLink(
-            context,
-            Uri.parse('https://www.foodsafetykorea.go.kr/'),
-          ),
+          onPressed: () => openLink(context, recipe.sourceUrl),
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
-          label: const Text('출처: 식품안전나라'),
+          label: Text('출처: ${recipe.sourceLabel}'),
         ),
       ],
     );
