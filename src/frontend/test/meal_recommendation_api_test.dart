@@ -326,6 +326,6 @@ void main() {
       computed: computed,
     );
     expect(computedTitle(computed), '재료로 계산한 1인분 (2인분 기준)');
-    expect(cardNutrition(recipe), '1인분 300 kcal · 단백질 15 g');
+    expect(cardNutrition(recipe), '1인분 300 kcal · 단백질 15 g (일부 재료)');
   });
 }

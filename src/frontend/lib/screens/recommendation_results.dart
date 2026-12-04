@@ -590,6 +590,14 @@ class RecipeDetail extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: muted, height: 1.5),
             ),
           ],
+          for (final notice in computed.notices) ...[
+            const SizedBox(height: 10),
+            Notice(
+              notice.itemNames.isEmpty
+                  ? notice.label
+                  : '${notice.label}\n${notice.itemNames.join(', ')}',
+            ),
+          ],
           const SizedBox(height: 10),
           Text(
             '원문 표기(1인분 기준 미확인): 열량 ${nutrientLabel(recipe.calories, 'kcal')} · 나트륨 ${nutrientLabel(recipe.sodium, 'mg')}',
@@ -925,7 +933,8 @@ String cardNutrition(Recipe recipe) {
     return '${nutrientLabel(recipe.calories, 'kcal')} · 단백질 ${nutrientLabel(recipe.protein, 'g')}';
   }
   final basis = computed.perServing != null ? '1인분' : '전체';
-  return '$basis ${nutrientLabel(computed.shown.energyKcal, 'kcal')} · 단백질 ${nutrientLabel(computed.shown.proteinG, 'g')}';
+  final partial = computed.complete ? '' : ' (일부 재료)';
+  return '$basis ${nutrientLabel(computed.shown.energyKcal, 'kcal')} · 단백질 ${nutrientLabel(computed.shown.proteinG, 'g')}$partial';
 }
 
 String computedTitle(ComputedNutrition computed) {
