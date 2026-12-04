@@ -74,7 +74,7 @@ class RefreshScriptTest(unittest.TestCase):
             collect_step = next(
                 i
                 for i, line in enumerate(log)
-                if "agetec_data.refresh --source epis_recipes" in line
+                if "agetech_data.refresh --source epis_recipes" in line
             )
             apply_step = next(
                 i for i, line in enumerate(log) if "import_epis_recipes --apply" in line
