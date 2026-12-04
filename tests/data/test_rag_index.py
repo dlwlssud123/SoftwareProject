@@ -352,3 +352,27 @@ def test_evaluate_run_end_to_end(tmp_path):
     assert all({"all", "topic", "typed"} <= set(r) for r in result["rows"])
     assert "| 주제 묶음 | 복지 |" in report and "| 주제 묶음 | 레시피 |" in report
     assert "제안 문턱값" in report
+
+
+def test_rebuild_reuses_vectors_from_db_csv_when_index_files_are_missing(tmp_path):
+    # 서버에는 첫 적재 묶음으로 manifest.json·rag_chunk.csv 만 있다 — 처음 다시 만들 때 전부 임베딩하지 않게
+    from agetech_data.rag import export
+
+    welfare, recipes = payloads()
+    build_index(welfare, recipes, FakeEmbedder(), index_dir=tmp_path)
+    assert export.main(["--index", str(tmp_path)]) == 0
+    (tmp_path / "chunks.jsonl").unlink()
+    (tmp_path / "embeddings.npy").unlink()
+    for cache in (tmp_path / "embed_cache").glob("*"):
+        cache.unlink()
+
+    welfare["records"][0]["benefits"] = "월 보상금 15만원 지급"          # 한 청크만 내용이 바뀜
+    emb = FakeEmbedder()
+    m = build_index(welfare, recipes, emb, index_dir=tmp_path)
+    assert m["embedded_this_run"] == 1 and emb.calls == 1
+    _, chunks, vectors = load_index(tmp_path)
+    reused = next(i for i, c in enumerate(chunks) if c["source_id"] != "WLF00004828")
+    assert np.allclose(vectors[reused], FakeEmbedder()._vec(chunks[reused]["content"]), atol=1e-6)
+    # 다른 모델로 만든 CSV 벡터는 쓰지 않는다
+    (tmp_path / "chunks.jsonl").unlink()
+    assert build_index(welfare, recipes, FakeEmbedder("other@2"), index_dir=tmp_path)["embedded_this_run"] == 7

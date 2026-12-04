@@ -287,6 +287,63 @@ def snapshot_wait(path: Path) -> dict | None:
     return wait
 
 
+def rag_preflight(not_before: datetime) -> dict:
+    """Read-only guard for the embedding-container continuation of this refresh.
+
+    A successful daily job may have skipped imports or RAG inputs. It must never
+    activate an index containing only whichever source files happen to remain.
+    The outer deploy lock is held across this check, indexing and activation.
+    """
+    try:
+        status = json.loads(paths.DAILY_REFRESH_STATUS.read_bytes())
+        started = datetime.fromisoformat(status["started_at"])
+        finished = datetime.fromisoformat(status["finished_at"])
+        if (
+            not_before.tzinfo is None
+            or started.tzinfo is None
+            or finished.tzinfo is None
+            or started < not_before
+            or finished < started
+            or status["kind"] != KIND
+            or status["status"] != "succeeded"
+        ):
+            return {"ready": False, "reason": "refresh_not_current_or_successful"}
+        planned = set(status["planned"])
+        done = {row["name"]: row for row in status["steps"]}
+        if "rag_index" not in planned:
+            return {"ready": False, "reason": "rag_not_requested"}
+        needed = {"import_welfare", "welfare_build"}
+        if "import_public_data" in planned:
+            needed.update(("import_public_data", "recipes_contract"))
+        if "import_seasonal" in planned:
+            needed.add("import_seasonal")
+        needed.update(
+            {f"{name}_verify" for name in needed if f"{name}_verify" in planned}
+        )
+        if any(done.get(name, {}).get("status") != "ok" for name in needed):
+            return {"ready": False, "reason": "prerequisite_not_ok"}
+        indexed = done.get("rag_index", {})
+        if indexed.get("status") != "ok" and not (
+            indexed.get("status") == "skipped"
+            and indexed.get("reason") == "no_embed_env"
+        ):
+            return {"ready": False, "reason": "rag_inputs_not_ready"}
+        for path in (paths.WELFARE_PROCESSED, paths.RECIPES_API_ALL):
+            payload = json.loads(path.read_bytes())
+            if not isinstance(payload.get("records"), list) or not payload["records"]:
+                return {"ready": False, "reason": "empty_source_input"}
+        seasonal = json.loads(paths.SEASONAL_RAW.read_bytes())
+        if (
+            seasonal.get("meta", {}).get("complete") is not True
+            or not isinstance(seasonal.get("items"), list)
+            or not seasonal["items"]
+        ):
+            return {"ready": False, "reason": "seasonal_snapshot_incomplete"}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {"ready": False, "reason": "input_unavailable"}
+    return {"ready": True, "reason": "inputs_verified"}
+
+
 def _compact(value, depth: int = 0):
     if isinstance(value, dict):
         return (
@@ -668,7 +725,23 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="print the steps and commands; run nothing",
     )
+    parser.add_argument(
+        "--rag-preflight",
+        action="store_true",
+        help="check this run's RAG prerequisites without writes",
+    )
+    parser.add_argument(
+        "--not-before",
+        type=datetime.fromisoformat,
+        help="earliest refresh start (timezone required)",
+    )
     args = parser.parse_args(argv)
+    if args.rag_preflight:
+        if args.not_before is None or args.not_before.tzinfo is None:
+            parser.error("--rag-preflight needs --not-before with timezone")
+        result = rag_preflight(args.not_before)
+        print(json.dumps(result))
+        return 0 if result["ready"] else 3
     if args.skip_refresh and args.source:
         parser.error("--source needs the refresh step (drop --skip-refresh)")
     if args.welfare_only and args.source:

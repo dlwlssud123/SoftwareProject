@@ -10481,6 +10481,14 @@
             "type": "string",
             "title": "Notice",
             "default": "AI가 만든 참고 답변이에요. 개인 건강 상담이나 진료를 대신하지 않아요."
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ChatSource"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Sources"
           }
         },
         "additionalProperties": false,
@@ -10490,6 +10498,51 @@
           "model"
         ],
         "title": "ChatResult"
+      },
+      "ChatSource": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "recipe",
+              "seasonal"
+            ],
+            "title": "Source Type"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "number",
+          "source_type",
+          "source_id",
+          "title"
+        ],
+        "title": "ChatSource",
+        "description": "A published recipe or seasonal-food chunk the answer cites as [number]."
       },
       "ComputedNutrition": {
         "properties": {

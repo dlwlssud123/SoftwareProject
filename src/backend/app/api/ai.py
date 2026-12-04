@@ -42,7 +42,7 @@ from app.schemas.ai import (
 )
 from app.schemas.common import ErrorResponse, SuccessResponse, build_meta
 from app.schemas.welfare_chat import WelfareChatRequest, WelfareChatResult
-from app.services import nvidia_ai, rag_embedding, welfare_rag
+from app.services import food_rag, nvidia_ai, rag_embedding, welfare_rag
 from app.services.food_nutrition import active_foods
 from app.services.food_portions import validate_ingredient_portion
 
@@ -132,15 +132,17 @@ def _request_slot(*, check_provider=True):
 def chat(request: Request, payload: ChatRequest, db: DbSession, auth: CurrentAuth):
     with _request_slot():
         _budget(db, auth)
-        answer = nvidia_ai.chat(payload.message)
+        # Cooking questions that strongly match published recipes / seasonal foods are answered
+        # from them with sources; anything else (or retrieval off) gets the plain answer as before.
+        result = food_rag.answer(db, payload.message)
+        if result is None:
+            answer = nvidia_ai.chat(payload.message)
+            result = ChatResult(answer=answer.answer, model=get_settings().nvidia_model)
         try:
             _active(db, auth)
         except SQLAlchemyError:
             raise nvidia_ai.unavailable() from None
-    return SuccessResponse(
-        data=ChatResult(answer=answer.answer, model=get_settings().nvidia_model),
-        meta=build_meta(request),
-    )
+    return SuccessResponse(data=result, meta=build_meta(request))
 
 
 @router.post("/welfare-chat", response_model=SuccessResponse[WelfareChatResult])
