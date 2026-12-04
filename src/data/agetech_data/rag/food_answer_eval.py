@@ -396,7 +396,7 @@ def render(
     w(
         "- 일반 답이 된 까닭(1위 유사도가 0.53 아래인지, 모델이 인용하지 않았는지·번호가 어긋났는지)은 응답에 없고 "
         "서버 로그로만 나눌 수 있다: 번호가 어긋나면 `Food answer used without sources reason=citations…`·`url`, "
-        "PR #104 배포부터는 인용 없이 답하면 `reason=no_citations`, 그 뒤로 이유 줄이 없으면 유사도 미달이다. "
+        "PR #105 배포부터는 인용 없이 답하면 `reason=no_citations`, 그 뒤로 이유 줄이 없으면 유사도 미달이다. "
         "오류는 `AI response rejected reason=…`."
     )
     w(
