@@ -24,6 +24,21 @@ DEFAULT_ORDER = [
 ]
 
 
+def test_epis_import_is_opt_in_and_precedes_mapping():
+    assert "import_epis_recipes" not in [s.name for s in dr.build_steps()]
+    steps = dr.build_steps(
+        sources=["recipes", "nutrition", "epis_recipes"], verify=True
+    )
+    names = [s.name for s in steps]
+    assert names.index("import_epis_recipes") < names.index("map_recipe_foods")
+    assert "import_epis_recipes_verify" in names
+    step = next(s for s in steps if s.name == "import_epis_recipes")
+    assert step.snapshots == (dr.paths.EPIS_RECIPES_RAW,)
+    assert "import_epis_recipes" not in [
+        s.name for s in dr.build_steps(welfare_only=True, sources=["epis_recipes"])
+    ]
+
+
 class Clock:
     def __init__(self):
         self.now = datetime(2026, 11, 13, 1, 0, tzinfo=UTC)

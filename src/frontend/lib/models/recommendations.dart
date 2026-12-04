@@ -1,4 +1,5 @@
 import 'recipe_record.dart' show ComputedNutrition;
+import 'recipe_source.dart';
 
 enum MealTime {
   breakfast('아침', '가볍고 든든하게'),
@@ -66,6 +67,8 @@ class Recipe {
   final bool soft, fromServer;
   final String? imageUrl;
   final String? revisionId;
+  String get sourceLabel => recipeSourceLabel(id);
+  Uri get sourceUrl => recipeSourceUrl(id);
   String get image => 'assets/images/$id.png';
 
   List<int> get missingStepNumbers {

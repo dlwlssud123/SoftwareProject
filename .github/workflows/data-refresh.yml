@@ -18,6 +18,7 @@ on:
         options:
           - welfare_only
           - full
+          - epis_only
           - dry_run
           - skip_refresh
 
@@ -68,6 +69,9 @@ jobs:
               ;;
             full)
               refresh_args="--verify"
+              ;;
+            epis_only)
+              refresh_args="--source epis_recipes --verify"
               ;;
             dry_run)
               refresh_args="--dry-run"

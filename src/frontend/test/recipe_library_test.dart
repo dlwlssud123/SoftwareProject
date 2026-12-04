@@ -14,6 +14,7 @@ import 'package:valueflow/models/recommendations.dart';
 import 'package:valueflow/screens/recipe_library_screens.dart';
 import 'package:valueflow/screens/server_recipe_screens.dart';
 import 'package:valueflow/services/settings.dart';
+import 'package:valueflow/widgets/recipe_actions.dart';
 
 class _Server {
   _Server() {
@@ -209,6 +210,81 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('recommended recipe defaults to today and its meal slot', (
+    tester,
+  ) async {
+    final server = _Server();
+    final today = DateTime.now();
+    await pump(
+      tester,
+      Scaffold(
+        body: RecipeActions(
+          api: server.library,
+          recipe: const RecipeChoice('1', '쌀죽', revisionId: 'revision'),
+          initialSlot: MealSlot.dinner,
+        ),
+      ),
+    );
+    await tester.tap(find.text('식단표에 담기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, '저녁'), findsOneWidget);
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '저녁')).selected,
+      isTrue,
+    );
+    await tester.tap(find.text('담기'));
+    await tester.pumpAndSettle();
+    final request = server.requests.lastWhere((r) => r.method == 'PUT');
+    final date =
+        '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+    expect(request.path, '/api/v1/meal-plans/$date/dinner');
+    expect(server.meals['dinner']!['recipe_id'], '1');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recommended recipe allows slot changes and cancellation', (
+    tester,
+  ) async {
+    final server = _Server();
+    await pump(
+      tester,
+      Scaffold(
+        body: RecipeActions(
+          api: server.library,
+          recipe: const RecipeChoice('1', '쌀죽', revisionId: 'revision'),
+          initialSlot: MealSlot.dinner,
+        ),
+      ),
+    );
+    await tester.tap(find.text('식단표에 담기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '점심'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '점심')).selected,
+      isTrue,
+    );
+    await tester.tap(find.text('날짜 바꾸기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    final cancelLabel = MaterialLocalizations.of(
+      tester.element(find.byType(DatePickerDialog)),
+    ).cancelButtonLabel;
+    await tester.tap(find.text(cancelLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(server.requests.where((r) => r.method == 'PUT'), isEmpty);
+    await tester.tap(find.text('식단표에 담기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '아침'));
+    await tester.tap(find.text('담기'));
+    await tester.pumpAndSettle();
+    expect(server.meals.containsKey('breakfast'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('large-text day plan selects, replaces and removes a meal', (
     tester,

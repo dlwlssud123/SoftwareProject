@@ -108,6 +108,63 @@ def test_profile_rejects_invalid_or_ambiguous_writes(api_db, payload):
     assert client.get("/api/v1/profile", headers=headers).json()["data"] is None
 
 
+def test_recipe_groups_and_meal_priority_apply_before_pagination(api_db, tmp_path):
+    client, db = api_db
+    menus = [
+        ("1", "과일무스 테린", "후식", "사과 100g"),
+        ("2", "오이무침", "반찬", "오이 100g"),
+        ("3", "닭고기덮밥", "밥", "닭고기 100g, 쌀 100g"),
+        ("4", "미역국", "국&찌개", "미역 10g"),
+        ("5", "잔치국수", "일품", "국수 100g"),
+        ("6", "쌀죽", "밥", "쌀 100g"),
+    ]
+    path = snapshot(
+        tmp_path,
+        rows=[
+            {
+                "RCP_SEQ": id,
+                "RCP_NM": name,
+                "RCP_PAT2": category,
+                "RCP_PARTS_DTLS": ingredients,
+                "MANUAL01": "1. 익혀 담는다.",
+            }
+            for id, name, category, ingredients in menus
+        ],
+    )
+    apply_import(
+        db, prepare_import("recipes", path, corrections_path=corrections(tmp_path))
+    )
+    db.commit()
+
+    def listing(**params):
+        response = client.get("/api/v1/recipes", params=params)
+        assert response.status_code == 200
+        return response.json()["data"]
+
+    dinner = listing(meal_time="dinner", limit=1)
+    assert dinner["total"] == 6
+    assert dinner["items"][0]["recipe_id"] == "4"
+    assert listing(meal_time="breakfast", limit=1)["items"][0]["recipe_id"] == "6"
+    assert listing(meal_group="dessert")["items"][0]["recipe_id"] == "1"
+    assert listing(meal_group="side")["items"][0]["recipe_id"] == "2"
+    assert listing(meal_group="noodles")["items"][0]["recipe_id"] == "5"
+    assert listing(meal_group="rice", offset=2)["items"] == []
+    assert listing(meal_group="rice", offset=2)["total"] == 2
+    assert listing(q="닭고기", meal_time="dinner")["total"] == 1
+    assert [
+        r["recipe_id"]
+        for r in listing(meal_group="rice", exclude_allergens="닭고기")["items"]
+    ] == ["6"]
+    assert (
+        client.get("/api/v1/recipes", params={"meal_group": "invalid"}).status_code
+        == 422
+    )
+    assert (
+        client.get("/api/v1/recipes", params={"meal_time": "invalid"}).status_code
+        == 422
+    )
+
+
 def test_recipe_routes_use_active_revision_and_keep_missing_nutrients(api_db, tmp_path):
     client, db = api_db
     rows = [

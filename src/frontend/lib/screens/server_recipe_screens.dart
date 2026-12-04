@@ -22,6 +22,7 @@ class ServerRecipeList extends StatefulWidget {
     required this.settings,
     this.library,
     this.pickRecipe = false,
+    this.mealSlot,
     super.key,
   });
 
@@ -29,6 +30,7 @@ class ServerRecipeList extends StatefulWidget {
   final AppSettings settings;
   final RecipeLibraryApi? library;
   final bool pickRecipe;
+  final MealSlot? mealSlot;
 
   @override
   State<ServerRecipeList> createState() => _ServerRecipeListState();
@@ -38,6 +40,9 @@ class _ServerRecipeListState extends State<ServerRecipeList> {
   static const _pageSize = 20;
 
   final _items = <RecipeRecord>[];
+  final _searchController = TextEditingController();
+  String? _query, _group;
+  int _generation = 0;
   int _total = 0;
   bool _loading = true;
   bool _loadingMore = false;
@@ -50,12 +55,16 @@ class _ServerRecipeListState extends State<ServerRecipeList> {
   }
 
   Future<void> _loadFirstPage() async {
+    final generation = ++_generation;
     try {
       final page = await widget.api.list(
         limit: _pageSize,
         excludeAllergens: _allergies,
+        query: _query,
+        mealGroup: _group,
+        mealTime: _mealTime,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _items
           ..clear()
@@ -64,7 +73,7 @@ class _ServerRecipeListState extends State<ServerRecipeList> {
         _loading = false;
       });
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _error = error;
         _loading = false;
@@ -76,29 +85,52 @@ class _ServerRecipeListState extends State<ServerRecipeList> {
     setState(() {
       _loading = true;
       _error = null;
+      _loadingMore = false;
     });
     _loadFirstPage();
   }
 
   Future<void> _loadMore() async {
-    if (_loadingMore) return;
+    if (_loadingMore || _loading) return;
+    final generation = _generation;
     setState(() => _loadingMore = true);
     try {
       final page = await widget.api.list(
         limit: _pageSize,
         offset: _items.length,
         excludeAllergens: _allergies,
+        query: _query,
+        mealGroup: _group,
+        mealTime: _mealTime,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _items.addAll(page.items);
         _total = page.total;
       });
     } on ApiException catch (error) {
-      if (mounted) showMessage(context, error.message);
+      if (mounted && generation == _generation) {
+        showMessage(context, error.message);
+      }
     } finally {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted && generation == _generation) {
+        setState(() => _loadingMore = false);
+      }
     }
+  }
+
+  String? get _mealTime =>
+      widget.mealSlot == MealSlot.special ? null : widget.mealSlot?.name;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _search([String? _]) {
+    _query = _searchController.text.trim();
+    _retry();
   }
 
   @override
@@ -107,20 +139,69 @@ class _ServerRecipeListState extends State<ServerRecipeList> {
     appBar: AppBar(
       title: Text(widget.pickRecipe ? '식단에 담을 메뉴 고르기' : '레시피 살펴보기'),
     ),
-    body: AsyncStateView(
-      loading: _loading,
-      error: _error,
-      onRetry: _retry,
-      isEmpty: _items.isEmpty,
-      loadingMessage: '레시피를 불러오는 중이에요',
-      emptyMessage: '보여드릴 레시피가 없어요',
-      builder: (context) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-        children: [
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+      children: [
+        TextField(
+          key: const Key('recipe-search'),
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onSubmitted: _search,
+          decoration: InputDecoration(
+            labelText: '요리 이름 찾기',
+            hintText: '예: 볶음밥, 닭고기',
+            suffixIcon: IconButton(
+              onPressed: _search,
+              tooltip: '검색',
+              icon: const Icon(Icons.search),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final entry in const <String?, String>{
+              null: '전체',
+              'rice': '밥·죽',
+              'soup': '국·찌개',
+              'noodles': '면 요리',
+              'protein': '고기·생선 요리',
+              'side': '반찬',
+              'dessert': '간식·후식',
+            }.entries)
+              ChoiceChip(
+                key: Key('recipe-group-${entry.key ?? 'all'}'),
+                label: Text(entry.value),
+                selected: _group == entry.key,
+                onSelected: (_) {
+                  _group = entry.key;
+                  _retry();
+                },
+              ),
+          ],
+        ),
+        if (_mealTime != null) ...[
+          const SizedBox(height: 8),
           Text(
+            '${widget.mealSlot!.label} 식사에 어울리는 메뉴부터 보여드려요. 다른 종류도 찾아볼 수 있어요.',
+          ),
+        ],
+        const SizedBox(height: 12),
+        AsyncStateView(
+          loading: _loading,
+          error: _error,
+          onRetry: _retry,
+          isEmpty: _items.isEmpty,
+          loadingMessage: '레시피를 불러오는 중이에요',
+          emptyMessage: '조건에 맞는 요리가 없어요. 이름이나 분류를 바꿔 찾아보세요.',
+          builder: (context) => Text(
             '레시피 $_total개',
             style: const TextStyle(fontSize: 15, color: muted),
           ),
+        ),
+        if (!_loading && _error == null) ...[
           const SizedBox(height: 10),
           for (final recipe in _items)
             FeatureTile(
@@ -150,11 +231,11 @@ class _ServerRecipeListState extends State<ServerRecipeList> {
             ),
           const SizedBox(height: 12),
           const Text(
-            '출처: 식품안전나라 COOKRCP01\n열량은 재료로 계산한 값이에요. 계산 전인 레시피는 원문 표기를 보여드려요.',
+            '공공데이터로 제공된 요리예요. 각 요리에서 출처를 확인할 수 있어요.\n열량은 재료로 계산한 값이에요. 계산 전인 레시피는 확인 가능한 원문 표기를 보여드려요.',
             style: TextStyle(fontSize: 13, color: muted, height: 1.6),
           ),
         ],
-      ),
+      ],
     ),
   );
 
@@ -419,12 +500,9 @@ class _RecipeBody extends StatelessWidget {
         ],
         const SizedBox(height: 20),
         TextButton.icon(
-          onPressed: () => openLink(
-            context,
-            Uri.parse('https://www.foodsafetykorea.go.kr/'),
-          ),
+          onPressed: () => openLink(context, recipe.sourceUrl),
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
-          label: const Text('출처: 식품안전나라'),
+          label: Text('출처: ${recipe.sourceLabel}'),
         ),
       ],
     );

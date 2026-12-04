@@ -33,6 +33,15 @@ class _PhotoFoodScreenState extends State<PhotoFoodScreen> {
   late final _included = List.filled(widget.result.foods.length, true);
   final _ingredients = <int, IngredientReviewSelection>{};
 
+  String _candidateLabel(PhotoMatch match, int index) => [
+    '${match.food.name} · 후보 ${index + 1}',
+    if (match.food.description?.isNotEmpty == true)
+      match.food.description!
+    else if (match.food.category?.isNotEmpty == true)
+      match.food.category!,
+    '${match.food.basisText ?? '기준량 확인 필요'} · 열량 ${nutrientLabel(match.nutrients?.values['energy_kcal'], 'kcal')}',
+  ].join('\n');
+
   Future<void> _estimateIngredients(int index) async {
     final api = widget.aiApi;
     if (api == null) return;
@@ -208,7 +217,7 @@ class _PhotoFoodScreenState extends State<PhotoFoodScreen> {
                           '${widget.result.foods[i].name} 대신 ${match.food.name}의 영양정보로 대략 계산해요. 재료와 조리법에 따라 달라요.',
                         ),
                       Text(
-                        '영양 DB 음식: ${match.food.name}',
+                        '참고 음식: ${match.food.name}',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -227,10 +236,11 @@ class _PhotoFoodScreenState extends State<PhotoFoodScreen> {
                             labelText: '맞는 음식 고르기',
                           ),
                           items: [
-                            for (final choice in widget.result.foods[i].matches)
+                            for (final (index, choice)
+                                in widget.result.foods[i].matches.indexed)
                               DropdownMenuItem(
                                 value: choice,
-                                child: Text(choice.food.name),
+                                child: Text(_candidateLabel(choice, index)),
                               ),
                           ],
                           onChanged: (value) {
@@ -268,22 +278,44 @@ class _PhotoFoodScreenState extends State<PhotoFoodScreen> {
                         '예상 ${match.amount * _factors[i]} ${match.unit} · ${_factors[i]}인분',
                       ),
                       Text(match.description),
+                      if (widget.result.foods[i].matches.length > 1 &&
+                          widget.result.foods[i].matches
+                                  .map((m) => m.food.name)
+                                  .toSet()
+                                  .length <
+                              widget.result.foods[i].matches.length)
+                        const Notice(
+                          '같은 이름이어도 조리법이나 제품에 따라 영양값이 달라요. 사진만으로 종류를 확정하기 어려워 참고값으로 보여드려요.',
+                        ),
+                      if (match.nutrients case final nutrients?)
+                        ExpansionTile(
+                          title: const Text('선택한 음식의 상세 영양정보'),
+                          subtitle: Text(
+                            '${match.food.basisText ?? '기준량 확인 필요'} 기준',
+                          ),
+                          children: [
+                            for (final entry in IntakeNutrients.labels.entries)
+                              ListTile(
+                                title: Text(entry.value.$1),
+                                subtitle: Text(
+                                  nutrientLabel(
+                                    nutrients.values[entry.key],
+                                    entry.value.$2,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                     ] else if (widget.result.foods[i].matches.isNotEmpty) ...[
                       const Notice(
                         '같은 음식을 찾지 못했어요. 이름이 비슷한 음식의 참고 영양정보예요. 재료와 조리법이 가까운 음식을 골라 주세요.',
                       ),
-                      for (final choice in widget.result.foods[i].matches)
+                      for (final (index, choice)
+                          in widget.result.foods[i].matches.indexed)
                         OutlinedButton(
                           onPressed: () => setState(() => _matches[i] = choice),
                           child: Text(
-                            [
-                              '${choice.food.name} 선택',
-                              '${choice.food.basisText ?? 'DB 기준량'} 기준 · 참고값',
-                              if (choice.nutrients case final nutrients?)
-                                for (final entry
-                                    in IntakeNutrients.labels.entries)
-                                  '${entry.value.$1} ${nutrientLabel(nutrients.values[entry.key], entry.value.$2)}',
-                            ].join('\n'),
+                            '${_candidateLabel(choice, index)}\n이 음식으로 선택',
                           ),
                         ),
                     ] else ...[

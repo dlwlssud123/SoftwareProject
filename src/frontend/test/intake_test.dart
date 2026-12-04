@@ -128,6 +128,27 @@ class _Server {
               'offset': options.queryParameters['offset'] ?? 0,
             };
           } else if (path == '/api/v1/nutrition/calculate') {
+            if (failPreviewOnce) {
+              failPreviewOnce = false;
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.badResponse,
+                  response: Response(
+                    requestOptions: options,
+                    statusCode: 503,
+                    data: {
+                      'error': {
+                        'code': 'DATABASE_UNAVAILABLE',
+                        'message': '영양 계산에 잠시 문제가 생겼어요.',
+                        'retryable': true,
+                      },
+                    },
+                  ),
+                ),
+              );
+              return;
+            }
             if (stale) {
               fail(
                 409,
@@ -261,6 +282,7 @@ class _Server {
   final receipts = <String, String>{};
   bool loseNextAck = false, stale = false, conflict = false;
   bool expire = false;
+  bool failPreviewOnce = false;
   void Function()? afterResponse;
   Map<String, dynamic>? meal;
   IntakeApi reopen({String serverOrigin = origin}) =>
@@ -329,7 +351,11 @@ class _Server {
   };
 }
 
-Future<void> _pump(WidgetTester tester, Widget home) async {
+Future<void> _pump(
+  WidgetTester tester,
+  Widget home, {
+  double scale = 1.4,
+}) async {
   tester.view.physicalSize = const Size(320, 720);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -339,7 +365,7 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(
           context,
-        ).copyWith(textScaler: const TextScaler.linear(1.4)),
+        ).copyWith(textScaler: TextScaler.linear(scale)),
         child: child!,
       ),
       home: home,
@@ -733,7 +759,160 @@ void main() {
   ], '사진에서 실제 양을 측정한 값이 아닌 예상 1인분이에요.');
 
   testWidgets(
-    'confirmed ingredients keep other dishes, allow quantity edits, and never silently omit missing ingredients',
+    'estimated nutrients can continue without opening ingredient edits',
+    (tester) async {
+      final server = _Server();
+      final ai = _IngredientAi(
+        () async => IngredientEstimate([
+          IngredientGuess('쌀', 80, [
+            PhotoMatch(FoodChoice.fromJson(server.food), 80, 'g', '예상 재료량'),
+          ]),
+        ], '실제 재료를 확인한 값이 아닌 예상 영양정보예요.'),
+      );
+      IngredientReviewSelection? received;
+      await _pump(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () async {
+                received = await Navigator.push<IngredientReviewSelection>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => IngredientReviewScreen(
+                      aiApi: ai,
+                      intakeApi: server.api,
+                      name: '볶음밥',
+                      grams: 200,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('분석 시작'),
+            ),
+          ),
+        ),
+        scale: 1.8,
+      );
+      await tester.tap(find.text('분석 시작'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('ingredient-nutrition-summary')),
+        findsOneWidget,
+      );
+      expect(find.text('양 바꾸기'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('ingredients-confirm')),
+        180,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ingredients-confirm')));
+      await tester.pumpAndSettle();
+      expect(received!.items.single.amount, 80);
+      expect(received!.items.single.estimated, isTrue);
+      expect(received!.excluded, isEmpty);
+      expect(ai.calls, 1);
+      expect(server.meal, isNull);
+    },
+  );
+
+  testWidgets(
+    'same-name photo candidates show real descriptions and concise energy',
+    (tester) async {
+      final server = _Server();
+      PhotoMatch choice(int energy, String description) => PhotoMatch.fromJson({
+        'food': {
+          ...server.food,
+          'name': '밀크티/버블티',
+          'category': '음료',
+          'description': description,
+          'nutrients': {'energy_kcal': energy, 'fat_g': 3, 'sodium_mg': 40},
+        },
+        'serving': {'amount': 200, 'unit': 'g', 'description': '예상 1인분'},
+      });
+      final first = choice(70, '밀크티 · 분석자료 A');
+      final second = choice(130, '밀크티 · 분석자료 B');
+      expect(
+        FoodChoice.fromStorage(second.food.toStorage()).description,
+        second.food.description,
+      );
+      await _pump(
+        tester,
+        PhotoFoodScreen(
+          result: PhotoRecognition([
+            PhotoDish('밀크티', 'high', 200, [first, second]),
+          ], '사진으로 찾은 후보예요.'),
+          api: server.api,
+        ),
+        scale: 1.8,
+      );
+      await tester.ensureVisible(find.byKey(ObjectKey(first)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ObjectKey(first)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('후보 1'), findsWidgets);
+      expect(find.textContaining('열량 70 kcal'), findsWidgets);
+      expect(find.textContaining('분석자료 B'), findsOneWidget);
+      expect(find.textContaining('열량 130 kcal'), findsOneWidget);
+      await tester.tap(find.textContaining('후보 2').last);
+      await tester.pumpAndSettle();
+      expect(find.text('지방'), findsNothing);
+      expect(find.textContaining('종류를 확정하기 어려워'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('선택한 음식의 상세 영양정보'), 180);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('선택한 음식의 상세 영양정보'));
+      await tester.pumpAndSettle();
+      expect(find.text('지방'), findsOneWidget);
+      expect(server.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'nutrition preview retry preserves ingredients and does not call AI again',
+    (tester) async {
+      final server = _Server()..failPreviewOnce = true;
+      final ai = _IngredientAi(
+        () async => IngredientEstimate([
+          IngredientGuess('쌀', 80, [
+            PhotoMatch(FoodChoice.fromJson(server.food), 80, 'g', '예상 재료량'),
+          ]),
+        ], '예상 영양정보예요.'),
+      );
+      await _pump(
+        tester,
+        IngredientReviewScreen(
+          aiApi: ai,
+          intakeApi: server.api,
+          name: '볶음밥',
+          grams: 200,
+        ),
+      );
+      expect(find.text('영양 계산에 잠시 문제가 생겼어요.'), findsOneWidget);
+      expect(
+        find.byKey(const Key('ingredient-nutrition-summary')),
+        findsNothing,
+      );
+      await tester.ensureVisible(find.text('영양정보 다시 계산'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('영양정보 다시 계산'));
+      await tester.pumpAndSettle();
+      expect(ai.calls, 1);
+      expect(
+        find.byKey(const Key('ingredient-nutrition-summary')),
+        findsOneWidget,
+      );
+      expect(
+        server.requests.where((r) => r.path.endsWith('/nutrition/calculate')),
+        hasLength(2),
+      );
+      expect(server.meal, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ingredient summary permits optional edits and explicitly retains excluded ingredients',
     (tester) async {
       final server = _Server();
       final ai = _IngredientAi(
@@ -781,9 +960,22 @@ void main() {
         tester
             .widget<FilledButton>(find.byKey(const Key('ingredients-confirm')))
             .onPressed,
-        isNull,
+        isNotNull,
       );
-      expect(server.requests, isEmpty);
+      expect(
+        find.byKey(const Key('ingredient-nutrition-summary')),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(CheckboxListTile, '못찾은양념'), findsNothing);
+      expect(
+        server.requests.where((r) => r.path.endsWith('/nutrition/calculate')),
+        hasLength(1),
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('ingredient-edit-options')),
+      );
+      await tester.tap(find.byKey(const Key('ingredient-edit-options')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('양 바꾸기'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('양 바꾸기'));
@@ -798,9 +990,29 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(CheckboxListTile, '못찾은양념'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('ingredients-confirm')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('ingredients-confirm')),
+        180,
+      );
       await tester.pumpAndSettle();
-      expect(find.text('빠진 재료가 있는 참고값으로 계속'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('ingredients-confirm')))
+            .onPressed,
+        isNull,
+      );
+      await tester.ensureVisible(
+        find.widgetWithText(CheckboxListTile, '못찾은양념'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxListTile, '못찾은양념'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('ingredients-confirm')),
+        180,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('일부 재료의 참고값으로 계속'), findsOneWidget);
       await tester.tap(find.byKey(const Key('ingredients-confirm')));
       await tester.pumpAndSettle();
       final half = find.widgetWithText(ChoiceChip, '반 정도').last;
@@ -812,9 +1024,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('이 음식으로 영양 확인'));
       await tester.pumpAndSettle();
-      final request = server.requests.singleWhere(
-        (r) => r.path.endsWith('/nutrition/calculate'),
-      );
+      final request = server.requests
+          .where((r) => r.path.endsWith('/nutrition/calculate'))
+          .last;
       expect((request.data['items'] as List).map((item) => item['amount']), [
         200,
         60,
@@ -859,6 +1071,13 @@ void main() {
       await tester.tap(find.text('다시 시도'));
       await tester.pumpAndSettle();
       expect(ai.calls, 2);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('ingredient-edit-options')),
+        180,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('재료와 양 수정 (선택)'));
+      await tester.pumpAndSettle();
       expect(find.text('조리용 물은 영양 합산에서 제외해요.'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('ingredients-confirm')),
@@ -906,7 +1125,7 @@ void main() {
       expect(candidate.nutrients!.values['fat_g'], isNull);
       expect(find.textContaining('이름이 비슷한 음식'), findsOneWidget);
       expect(find.textContaining('열량 150 kcal'), findsOneWidget);
-      expect(find.textContaining('지방 정보 없음'), findsOneWidget);
+      expect(find.textContaining('지방 정보 없음'), findsNothing);
       expect(server.requests, isEmpty);
       await tester.scrollUntilVisible(find.text('이 음식으로 영양 확인'), 180);
       expect(
@@ -917,11 +1136,19 @@ void main() {
             .onPressed,
         isNull,
       );
-      await tester.ensureVisible(find.textContaining('쌀밥 선택'));
+      await tester.ensureVisible(find.textContaining('이 음식으로 선택'));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('쌀밥 선택'));
+      await tester.tap(find.textContaining('이 음식으로 선택'));
       await tester.pumpAndSettle();
       expect(find.textContaining('잡곡밥 대신 쌀밥'), findsOneWidget);
+      await tester.ensureVisible(find.text('선택한 음식의 상세 영양정보'));
+      await tester.tap(find.text('선택한 음식의 상세 영양정보'));
+      await tester.pumpAndSettle();
+      expect(find.text('지방'), findsOneWidget);
+      expect(find.text('정보 없음'), findsWidgets);
+      await tester.ensureVisible(find.text('선택한 음식의 상세 영양정보'));
+      await tester.tap(find.text('선택한 음식의 상세 영양정보'));
+      await tester.pumpAndSettle();
       expect(server.requests, isEmpty);
       await tester.ensureVisible(find.text('이 음식으로 영양 확인'));
       await tester.pumpAndSettle();
@@ -1316,7 +1543,7 @@ void main() {
           intakeApi: server.api,
         ),
       );
-      await tester.tap(find.text('영양분석'));
+      await tester.tap(find.byKey(const Key('tab-1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('intake-start')), findsOneWidget);
       expect(find.text('사진 기능 체험'), findsOneWidget);

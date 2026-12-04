@@ -173,4 +173,4 @@ class IngredientResult(ContractModel):
     dish_name: str
     ingredients: list[IngredientCandidate]
     reference_recipe: RecipeReference | None = None
-    notice: str = "음식 이름과 일반적인 조리법으로 예상한 1인분 재료와 양이에요. 사진에서 확인한 실제 재료·중량이 아니며, 기름·양념이 빠지거나 양이 다를 수 있어요. 재료를 확인한 뒤 참고값으로 계산해 주세요."
+    notice: str = "음식 이름과 일반적인 조리법으로 예상한 1인분의 참고 영양정보예요. 사진에서 실제 재료·중량을 확인한 값이 아니며 기름·양념이 빠지거나 양이 다를 수 있어요. 재료와 양을 아시는 경우에만 수정해 주세요."

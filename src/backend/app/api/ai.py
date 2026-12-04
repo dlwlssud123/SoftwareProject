@@ -44,6 +44,7 @@ from app.schemas.common import ErrorResponse, SuccessResponse, build_meta
 from app.schemas.welfare_chat import WelfareChatRequest, WelfareChatResult
 from app.services import food_rag, nvidia_ai, rag_embedding, welfare_rag
 from app.services.food_nutrition import active_foods
+from app.services.food_portions import validate_ingredient_portion
 
 router = APIRouter(
     prefix="/ai",
@@ -383,6 +384,9 @@ def ingredients(
         )
         try:
             _active(db, auth)
+            validate_ingredient_portion(
+                payload.dish_name, payload.standard_serving_grams, inferred.ingredients
+            )
             index = _ingredient_index(db)
             result = IngredientResult(
                 dish_name=payload.dish_name,

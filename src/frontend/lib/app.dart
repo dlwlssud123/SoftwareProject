@@ -229,7 +229,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       healthVideoApi: widget.healthVideoApi,
     ),
   ];
-  static const labels = ['식단추천', '영양분석', 'AI 도우미', '놀이터'];
+  static const labels = ['식단추천', '식사 기록·영양분석', 'AI 도우미', '놀이터'];
   static const icons = [
     Icons.restaurant_rounded,
     Icons.document_scanner_outlined,
@@ -255,7 +255,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     onGenerateRoute: (_) => MaterialPageRoute<void>(
                       builder: (_) => Scaffold(
                         appBar: AppBar(
-                          title: Text(labels[index]),
+                          toolbarHeight: index == 1
+                              ? MediaQuery.textScalerOf(context).scale(20) * 2 +
+                                    16
+                              : null,
+                          title: Text(labels[index], maxLines: 2),
                           actions: [
                             IconButton(
                               key: const Key('settings-button'),
@@ -344,7 +348,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                             FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                labels[i],
+                                i == 1 ? '식사 기록\n영양분석' : labels[i],
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: selected == i

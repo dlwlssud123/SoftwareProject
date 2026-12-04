@@ -174,7 +174,7 @@ def _list(registry: dict[str, Source], status_path: Path, keep: int) -> None:
 def main(argv: list[str] | None = None, *, registry: dict[str, Source] = SOURCES,
          status_path: Path = paths.REFRESH_STATUS, log_path: Path = paths.REFRESH_LOG, **kwargs) -> int:
     ap = argparse.ArgumentParser(prog="python -m agetech_data.refresh", description="공공데이터 갱신·판본 관리")
-    ap.add_argument("--source", nargs="+", choices=list(registry), help="갱신할 소스 (기본: 전체)")
+    ap.add_argument("--source", nargs="+", choices=list(registry), help="갱신할 소스 (기본: 기본 활성 소스, 농정원은 명시 선택)")
     ap.add_argument("--keep", type=int, default=DEFAULT_KEEP, help="소스별로 남길 판본 수")
     ap.add_argument("--min-ratio", type=float, default=DEFAULT_MIN_RATIO, help="이전 대비 최소 건수 비율 (급감 방지)")
     ap.add_argument("--detail-budget", type=int, default=None,
@@ -208,7 +208,7 @@ def main(argv: list[str] | None = None, *, registry: dict[str, Source] = SOURCES
             print(f"{name}: 경고: {w}", file=sys.stderr)
         return 0
     options = {"detail_budget": args.detail_budget} if args.detail_budget is not None else None
-    results = run_sources(args.source or list(registry), registry=registry, keep=args.keep,
+    results = run_sources(args.source or [name for name, src in registry.items() if src.default_enabled], registry=registry, keep=args.keep,
                           min_ratio=args.min_ratio, status_path=status_path, log_path=log_path,
                           options=options, **kwargs)
     failed = [r["source"] for r in results if r["status"] != "ok"]

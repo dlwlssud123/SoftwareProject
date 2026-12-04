@@ -6706,6 +6706,52 @@
               "maxItems": 19,
               "title": "Exclude Allergens"
             }
+          },
+          {
+            "name": "meal_group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "rice",
+                    "soup",
+                    "noodles",
+                    "protein",
+                    "side",
+                    "dessert"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Meal Group"
+            }
+          },
+          {
+            "name": "meal_time",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "breakfast",
+                    "lunch",
+                    "dinner",
+                    "snack"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Meal Time"
+            }
           }
         ],
         "responses": {
@@ -6757,7 +6803,7 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
-              "pattern": "^[0-9]+$",
+              "pattern": "^(?:epis:)?[0-9]+$",
               "title": "Recipe Id"
             }
           }
@@ -8075,7 +8121,7 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
-              "pattern": "^[0-9]+$",
+              "pattern": "^(?:epis:)?[0-9]+$",
               "title": "Recipe Id"
             }
           }
@@ -8142,7 +8188,7 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
-              "pattern": "^[0-9]+$",
+              "pattern": "^(?:epis:)?[0-9]+$",
               "title": "Recipe Id"
             }
           }
@@ -8219,7 +8265,7 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
-              "pattern": "^[0-9]+$",
+              "pattern": "^(?:epis:)?[0-9]+$",
               "title": "Recipe Id"
             }
           }
@@ -10605,7 +10651,7 @@
           "recipe_id": {
             "type": "string",
             "maxLength": 64,
-            "pattern": "^[0-9]+$",
+            "pattern": "^(?:epis:)?[0-9]+$",
             "title": "Recipe Id"
           },
           "recipe_revision_id": {
@@ -11393,6 +11439,17 @@
               }
             ],
             "title": "Category"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "basis": {
             "$ref": "#/components/schemas/FoodBasis"
@@ -12238,7 +12295,7 @@
           "notice": {
             "type": "string",
             "title": "Notice",
-            "default": "음식 이름과 일반적인 조리법으로 예상한 1인분 재료와 양이에요. 사진에서 확인한 실제 재료·중량이 아니며, 기름·양념이 빠지거나 양이 다를 수 있어요. 재료를 확인한 뒤 참고값으로 계산해 주세요."
+            "default": "음식 이름과 일반적인 조리법으로 예상한 1인분의 참고 영양정보예요. 사진에서 실제 재료·중량을 확인한 값이 아니며 기름·양념이 빠지거나 양이 다를 수 있어요. 재료와 양을 아시는 경우에만 수정해 주세요."
           }
         },
         "additionalProperties": false,
@@ -12425,7 +12482,7 @@
           "recipe_id": {
             "type": "string",
             "maxLength": 64,
-            "pattern": "^[0-9]+$",
+            "pattern": "^(?:epis:)?[0-9]+$",
             "title": "Recipe Id"
           },
           "recipe_revision_id": {
@@ -15199,6 +15256,47 @@
         ],
         "title": "RecipeNutrition"
       },
+      "RecipePreparation": {
+        "properties": {
+          "cooking_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooking Minutes"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty"
+          },
+          "cuisine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cuisine"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RecipePreparation"
+      },
       "RecipeQuality": {
         "properties": {
           "status": {
@@ -15431,7 +15529,7 @@
         "properties": {
           "recipe_id": {
             "type": "string",
-            "pattern": "^[0-9]+$",
+            "pattern": "^(?:epis:)?[0-9]+$",
             "title": "Recipe Id"
           },
           "name": {
@@ -15538,6 +15636,16 @@
           },
           "source": {
             "$ref": "#/components/schemas/RecipeSource"
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipePreparation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -15601,7 +15709,10 @@
           },
           "service": {
             "type": "string",
-            "const": "COOKRCP01",
+            "enum": [
+              "COOKRCP01",
+              "EPIS_RECIPE"
+            ],
             "title": "Service"
           },
           "source_id": {

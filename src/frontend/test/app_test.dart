@@ -157,7 +157,7 @@ void main() {
       await launchApp(tester, repository, settings: settings);
       await settings.setScale(1.4);
       await tester.pumpAndSettle();
-      const labels = ['식단추천', '영양분석', 'AI 도우미', '놀이터'];
+      const labels = ['식단추천', '식사 기록\n영양분석', 'AI 도우미', '놀이터'];
       expect(find.byKey(const Key('tab-4')), findsNothing);
       for (var i = 0; i < labels.length; i++) {
         expect(

@@ -1,5 +1,6 @@
 import '../data/recipe_library_api.dart';
 import 'recipe_record.dart';
+import 'recipe_source.dart';
 import 'shopping_list.dart';
 import 'welfare.dart';
 import 'recommendations.dart' as recommendations;
@@ -93,11 +94,7 @@ class ShareContent {
       ShareSection(
         'source',
         '공식 원천',
-        Uri.https(
-          'www.foodsafetykorea.go.kr',
-          '/portal/cookrcp/cookrcpInfoDtl.do',
-          {'menu_grp': 'MENU_NEW03', 'menu_no': '3608', 'rcp_seq': id},
-        ).toString(),
+        '${recipeSourceLabel(id)} · $id\n${recipeSourceUrl(id)}',
       ),
     ],
     footer: [

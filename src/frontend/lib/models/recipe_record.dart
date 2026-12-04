@@ -1,3 +1,5 @@
+import 'recipe_source.dart';
+
 /// 서버 레시피 응답(`RecipeRecord`)을 앱에서 쓰는 모델.
 ///
 /// 계약: docs/설계/API_명세서.md 9·10절, catalog.openapi.json의 RecipeRecord.
@@ -43,6 +45,8 @@ class RecipeRecord {
   final RecipeAllergenInfo allergens;
   final String qualityStatus;
   final String? revisionId;
+  String get sourceLabel => recipeSourceLabel(recipeId);
+  Uri get sourceUrl => recipeSourceUrl(recipeId);
 
   factory RecipeRecord.fromJson(Map<String, dynamic> json) {
     final images = json['images'] as Map<String, dynamic>;

@@ -161,7 +161,7 @@ class _CommunityPostEditScreenState extends State<CommunityPostEditScreen> {
         error = unavailable
             ? '글이 삭제됐거나 수정 권한이 없어요. 내용을 보존했으며 저장할 수 없어요.'
             : needsCheck
-            ? '수정 결과를 확인해야 해요. 입력은 유지했어요. 서버 글을 확인한 뒤 다시 저장해 주세요.'
+            ? '수정 결과를 확인해야 해요. 입력한 내용은 그대로 있어요. 게시된 글을 확인한 뒤 다시 저장해 주세요.'
             : (e as ApiException).message;
       });
     } finally {
@@ -207,7 +207,7 @@ class _CommunityPostEditScreenState extends State<CommunityPostEditScreen> {
           if (e is ApiException && [403, 404].contains(e.statusCode)) {
             unavailable = true;
           }
-          error = '서버 글을 확인하지 못했어요. 입력 내용을 보존했어요. 다시 확인하거나 수정을 그만둘 수 있어요.';
+          error = '게시된 글을 확인하지 못했어요. 입력한 내용은 그대로 있어요. 다시 확인하거나 수정을 그만둘 수 있어요.';
         });
       }
     } finally {
@@ -222,8 +222,8 @@ class _CommunityPostEditScreenState extends State<CommunityPostEditScreen> {
     final accepted = await _confirm(
       keepDraft ? '내 수정 내용을 유지할까요?' : '최신 글로 바꿀까요?',
       keepDraft
-          ? '아래 확인한 서버 글을 기준으로 다시 수정해요. 이후 수정 저장을 누르면 내 입력 내용으로 바뀝니다.'
-          : '지금 입력한 내용을 버리고 확인한 서버 글을 가져옵니다.',
+          ? '아래에서 확인한 최신 글에 내 수정 내용을 반영해요. 수정 저장을 누르면 입력한 내용으로 바뀝니다.'
+          : '지금 입력한 내용을 버리고 확인한 최신 글을 가져옵니다.',
       keepDraft ? '입력 유지' : '최신 글 가져오기',
     );
     confirming = false;
@@ -315,10 +315,10 @@ class _CommunityPostEditScreenState extends State<CommunityPostEditScreen> {
               if (needsCheck)
                 OutlinedButton(
                   onPressed: busy ? null : _check,
-                  child: const Text('서버 글 확인하기'),
+                  child: const Text('게시된 글 확인하기'),
                 ),
               if (latest case final current?) ...[
-                const Text('현재 서버에 저장된 글'),
+                const Text('현재 게시된 글'),
                 Text(
                   '${current.category.label} · ${current.status == 'hidden' ? '숨김' : '공개 중'}',
                 ),
