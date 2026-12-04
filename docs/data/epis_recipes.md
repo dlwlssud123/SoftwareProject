@@ -6,7 +6,7 @@
 
 세 API에 각각 활용승인이 필요하다. 인증키는 루트 `.env` 또는 실행 환경에 설정하며 명령행 인자나 버전 관리 파일에 넣지 않는다.
 
-운영 서버 갱신 컨테이너는 서버 `.env`의 `MAFRA_API_KEY`와 선택적인 상세 API별 키를 사용한다. 값은 서버 `.env`에 별도로 설정하며 API 컨테이너의 상시 환경에는 전달하지 않는다. PR 배포 후 GitHub Actions `Public Data Refresh`를 `workflow_dispatch`로 실행해 `epis_only`를 고르면 이 소스만 수집·검증·적재한다. 기본 예약 실행에는 EPIS가 포함되지 않는다.
+운영 서버 갱신 컨테이너는 서버 `.env`의 `MAFRA_API_KEY`와 선택적인 상세 API별 키를 사용한다. 값은 서버 `.env`에 별도로 설정하며 API 컨테이너의 상시 환경에는 전달하지 않는다. PR 배포 후 GitHub Actions `Public Data Refresh`를 `workflow_dispatch`로 실행해 `epis_only`를 고르면 DB 백업을 만든 뒤 EPIS만 수집·적재·검증한다. 일반 공개 데이터 import나 RAG 재색인은 실행하지 않는다. 기본 예약 실행에는 EPIS가 포함되지 않는다.
 
 - 기본정보: `MAFRA_API_KEY`, 서비스 `Grid_20150827000000000226_1`
 - 재료: `MAFRA_INGREDIENT_API_KEY` 또는 기본 키, 서비스 `Grid_20150827000000000227_1`
