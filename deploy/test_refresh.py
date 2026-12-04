@@ -22,7 +22,7 @@ case "$*" in
   *" ps --quiet db") echo db-container ;;
   *" ps --status running --quiet embedding") [[ -n "${EMBED_RUNNING:-}" ]] && echo embed-container ;;
   *pg_dump*) printf 'fake database dump' ;;
-  *" inspect --format "*) echo "$STUB_DB_OWNER" ;;
+  *"inspect --format "*) echo "$STUB_DB_OWNER" ;;
   *" tar -C /opt/valueflow/src/data -cf - agetech_data") tar -C "$STUB_SRC" -cf - agetech_data ;;
 esac
 if [[ -n "${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then
