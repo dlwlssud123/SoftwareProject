@@ -57,7 +57,7 @@ class AiApi {
   Future<String> chat(String message, CancelToken token) => _send(
     'chat',
     {'message': message.trim()},
-    (row) => row['answer'] as String,
+    (row) => withAppSources(row['answer'] as String, row['sources']),
     token,
   );
 
@@ -98,4 +98,21 @@ class AiApi {
     IngredientEstimate.fromJson,
     token,
   );
+}
+
+/// 요리 질문에 서버가 근거로 쓴 앱 자료(레시피·이달의 식재료)를 답 아래에 번호와 함께 붙인다.
+/// 답 글의 [1] 같은 번호가 이 목록을 가리킨다. 출처가 없거나 형식이 맞지 않으면 답만 돌려준다.
+String withAppSources(String answer, Object? sources) {
+  final lines = [
+    if (sources is List)
+      for (final source in sources)
+        if (source is Map &&
+            source['number'] is int &&
+            source['title'] is String)
+          '[${source['number']}] '
+              '${source['source_type'] == 'seasonal' ? '이달의 식재료' : '레시피'} · '
+              '${source['title']}',
+  ];
+  if (lines.isEmpty) return answer;
+  return '$answer\n\n참고한 앱 자료\n${lines.join('\n')}';
 }

@@ -50,12 +50,25 @@ class ChatAnswer(ContractModel):
         return ChatRequest.valid_text(value)
 
 
+class ChatSource(ContractModel):
+    """A published recipe or seasonal-food chunk the answer cites as [number]."""
+
+    number: int
+    source_type: Literal["recipe", "seasonal"]
+    source_id: str
+    title: str
+    url: str | None = None
+
+
 class ChatResult(ChatAnswer):
     provider: Literal["NVIDIA"] = "NVIDIA"
     model: str
     notice: str = (
         "AI가 만든 참고 답변이에요. 개인 건강 상담이나 진료를 대신하지 않아요."
     )
+    # Cooking questions that match published recipes/seasonal foods are answered from them;
+    # empty for general answers. Links come from DB metadata, never from the model.
+    sources: list[ChatSource] = Field(default_factory=list, max_length=5)
 
 
 class PhotoRequest(ExternalProcessing):

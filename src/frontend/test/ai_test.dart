@@ -173,4 +173,30 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('food answers list the app sources their numbers point to', () {
+    expect(withAppSources('밥과 반찬을 골고루 드세요.', const []), '밥과 반찬을 골고루 드세요.');
+    expect(withAppSources('밥과 반찬을 골고루 드세요.', null), '밥과 반찬을 골고루 드세요.');
+    expect(
+      withAppSources('고등어된장구이를 해 보세요 [1]. 배추는 속이 꽉 찬 것 [2].', [
+        {
+          'number': 1,
+          'source_type': 'recipe',
+          'source_id': '28',
+          'title': '고등어된장구이',
+          'url': null,
+        },
+        {
+          'number': 2,
+          'source_type': 'seasonal',
+          'source_id': '11-배추',
+          'title': '11월 배추',
+          'url': 'https://www.nics.go.kr/food',
+        },
+        {'number': 'x', 'title': '형식이 틀린 항목'},
+      ]),
+      '고등어된장구이를 해 보세요 [1]. 배추는 속이 꽉 찬 것 [2].\n\n'
+      '참고한 앱 자료\n[1] 레시피 · 고등어된장구이\n[2] 이달의 식재료 · 11월 배추',
+    );
+  });
 }
