@@ -74,6 +74,8 @@ RECIPES_API_ALL = PROCESSED_DIR / "recipes_api_all.json"
 RAG_INDEX_DIR = PROCESSED_DIR / "rag"
 RAG_SEARCH_REPORT = REPORTS_DIR / "rag_search_report.md"
 RAG_ANSWER_EVAL_REPORT = REPORTS_DIR / "rag_answer_eval_report.md"
+# 실서버 AI 도우미 음식 답변(레시피·제철 근거) 평가 보고서(커밋) — rag.food_answer_eval
+RAG_FOOD_ANSWER_EVAL_REPORT = REPORTS_DIR / "rag_food_answer_eval_report.md"
 # 실서버 식단 추천 평가 보고서(커밋) — recommend_eval
 RECOMMENDATION_EVAL_REPORT = REPORTS_DIR / "recommendation_eval_report.md"
 RAG_EVAL_QUESTIONS = Path(__file__).resolve().parent / "resources" / "rag_eval_questions.json"

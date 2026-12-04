@@ -141,8 +141,11 @@ def collect(
     sleep=time.sleep,
     clock=time.perf_counter,
     on_row=None,
+    path: str = "/ai/welfare-chat",
 ) -> dict:
     """질문을 차례로 보낸다(동시에 보내지 않음 — 서버 AI 자리가 2개). 결과 행 목록과 게스트 세션 수를 돌려준다.
+
+    path는 보낼 AI API(기본 복지 질문, 음식 답변 평가는 /ai/chat). region이 없으면 지역을 보내지 않는다.
 
     - AI_BUSY·AI_PROVIDER_LIMIT(429)는 Retry-After만큼 쉬고 다시(질문당 3번까지)
     - AI_DAILY_LIMIT는 사용자 한도일 수 있어 새 게스트 세션으로 한 번 더, 새 세션에서도 걸리면 전체 한도 → 멈춤
@@ -179,7 +182,7 @@ def collect(
         for attempt in range(1, 4):
             started = clock()
             try:
-                payload = send("/ai/welfare-chat", body, state["token"])
+                payload = send(path, body, state["token"])
             except ApiError as e:
                 row.update(
                     http_status=e.status,
