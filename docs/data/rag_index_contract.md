@@ -59,7 +59,7 @@
 | `chunk_id` | `welfare_local:WLF00004828:all:1` | `<source_type>:<source_id>:<section>:<번호>`. 다시 만들어도 같은 값 |
 | `source_type` | `welfare_central` / `welfare_local` / `recipe` / `seasonal` | `seasonal` = 이달의 식재료(11/13) |
 | `source_id` | `WLF00004828` / `28` / `m11-139` | 복지 `serv_id` / 레시피 `recipe_id` / 제철 `row_id`(`m<월>-<원천 순번>`, = `seasonal_foods.source_id`) |
-| `section` | `all` / `overview` / `benefits` / `apply` / `steps` / `buy_store` / `intake` | 나누지 않으면 `all`. 제철은 `overview`(유래·영양) / `buy_store`(고르기·보관) / `intake`(먹는 법·관련 레시피) |
+| `section` | `all` / `overview` / `benefits` / `apply` / `steps` / `origin` / `efficacy` / `buy` / `store` / `intake` | 나누지 않으면 `all`. 제철은 `origin`(유래·특징) / `efficacy`(영양·효능) / `buy`(고르는 법) / `store`(보관·손질) / `intake`(먹는 법·관련 레시피) — 12/04 전에는 `overview`(유래+영양)·`buy_store`(고르기+보관)로 묶어 보관 질문에 '먹는 법' 조각이 먼저 맞았다 |
 | `chunk_no` | `1` | 같은 원본 안 순서 |
 | `title` | `경로우대사업` | |
 | `content` | `[복지] 경로우대사업 (대구광역시 남구)\n요약: …` | 임베딩한 글 = 대화 AI 근거 |
@@ -123,7 +123,7 @@ food = searcher.search("콩나물 넣고 하는 요리", source_types=FOOD_TYPES
 # 원본 표 대조(SQL의 rag_source_active와 같음): search(..., active_sources={(source_type, source_id): 레코드 해시})
 ```
 
-SQL은 **`sql/rag_search.sql`** — 같은 조건(**활성 판본만, 게시 중인 원본만(`rag_source_active` JOIN), 질문과 같은 모델만**, 같은 원본은 가장 가까운 청크 하나만, 주제 묶음 `:source_types`, 지역, 종료일, 알레르기). 매개변수는 `CAST(:q AS vector)`처럼 형을 적어 두어 SQLAlchemy `text()`·psycopg에서 그대로 실행된다. 백엔드 시험(`tests/test_load_rag_index.py`)이 이 파일의 SELECT를 마이그레이션한 표에 그대로 돌려 순서·알레르기·묶음·모델 조건을 확인한다.
+SQL은 **`sql/rag_search.sql`** — 같은 조건(**활성 판본만, 게시 중인 원본만(`rag_source_active` JOIN), 질문과 같은 모델만**, 같은 원본은 가장 가까운 청크 하나만, 주제 묶음 `:source_types`, 지역, 종료일, 알레르기). AI 도우미 요리 답(백엔드 `food_rag`)은 1위 원본만 같은 보이기 조건으로 다음으로 가까운 청크 하나를 같은 번호에 덧붙인다(12/04 — 시금치 보관 질문에 '먹는 법' 청크만 가서 보관법이 빠졌음). 매개변수는 `CAST(:q AS vector)`처럼 형을 적어 두어 SQLAlchemy `text()`·psycopg에서 그대로 실행된다. 백엔드 시험(`tests/test_load_rag_index.py`)이 이 파일의 SELECT를 마이그레이션한 표에 그대로 돌려 순서·알레르기·묶음·모델 조건을 확인한다.
 
 **검색 묶음 — 질문 주제를 먼저 정한다(11/13 결정).** AI 도우미는 질문을 복지 / 음식 / 그 외로 나누고, 복지는 `WELFARE_TYPES`(`{welfare_central,welfare_local}`), 음식(레시피·식재료·제철)은 `FOOD_TYPES`(`{recipe,seasonal}`)만 검색한다. 그 외(날씨·휴대폰 사용법 등)는 검색하지 않고 "확인되지 않는다 + 문의처"로 답한다.
   - 근거(`rag_search_report.md` 1·3절): 종류 없이 한꺼번에 찾으면 '겨울 난방비'(W12) 같은 복지 질문에서 '겨울'이 든 제철 식재료 글이 상위 5개를 다 차지해 정답이 빠진다(복지 Hit@5 94%). 주제 묶음이면 복지 Hit@5 100%·제철 질문 6개 모두 1위로, 제철을 넣기 전 결과와 같다.

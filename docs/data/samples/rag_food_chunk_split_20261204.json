@@ -1,0 +1,621 @@
+{
+ "about": "이달의 식재료 청크 나누기(5구역) + 1위 자료의 다음 청크 붙이기 전후 비교 (2026-12-04, 최재영). 같은 데이터로 옛 나누기(overview·buy_store·intake)와 새 나누기(origin·efficacy·buy·store·intake) 색인을 만들어 검색 평가와 요리 답을 비교했다. 답은 같은 프롬프트(main)·같은 NVIDIA 모델 설정으로 두 번씩.",
+ "search_eval": "rag_search_report.md 지표(주제 묶음 복지·레시피·제철 Hit@1·3·5, MRR@10)는 전후 같음. 정답 없는 질문 1위 유사도 최대 0.520(문턱 0.53 아래) 그대로.",
+ "index": {
+  "before": {
+   "index_version": "20261204T141958Z",
+   "chunks": 3367
+  },
+  "after": {
+   "index_version": "20261204T142212Z",
+   "chunks": 3521
+  }
+ },
+ "before": "옛 나누기, 자료당 청크 1개(12/04 서버와 같은 방식)",
+ "after": "새 나누기 + 1위 자료의 다음으로 가까운 청크(food_rag.NEXT_CHUNK)",
+ "questions": "레시피 질문 중 1위가 이달의 식재료인 3개(R07·R13·R14)와 제철 질문 6개 — 나머지 레시피 질문은 레시피가 청크 하나라 근거가 같음",
+ "tally": {
+  "before": {
+   "ok": 13,
+   "partial": 3,
+   "wrong": 0,
+   "plain": 2,
+   "error": 0
+  },
+  "after": {
+   "ok": 16,
+   "partial": 2,
+   "wrong": 0,
+   "plain": 0,
+   "error": 0
+  }
+ },
+ "rows": [
+  {
+   "id": "R07",
+   "q": "콩나물 넣고 하는 요리",
+   "top_chunk": {
+    "before": [
+     "seasonal:m9-90:intake:4",
+     0.6415
+    ],
+    "after": [
+     "seasonal:m9-90:intake:6",
+     0.6415
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m9-90:overview:1",
+     0.5579
+    ],
+    "after": [
+     "seasonal:m9-90:store:5",
+     0.5833
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "grounded",
+      "answer": "콩나물 고추전 [1]",
+      "sources": [
+       "9월 콩나물"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "콩나물 고추전 [1]",
+      "sources": [
+       "9월 콩나물"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "콩나물 국 [1]",
+      "sources": [
+       "9월 콩나물"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "떡갈비콩나물밥 [4]",
+      "sources": [
+       "떡갈비콩나물밥"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    }
+   }
+  },
+  {
+   "id": "R13",
+   "q": "시금치 넣은 반찬",
+   "top_chunk": {
+    "before": [
+     "seasonal:m12-59:intake:5",
+     0.6528
+    ],
+    "after": [
+     "seasonal:m12-59:intake:5",
+     0.6528
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m12-59:buy_store:4",
+     0.6254
+    ],
+    "after": [
+     "seasonal:m12-59:store:4",
+     0.588
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "grounded",
+      "answer": "시금치전 [1]",
+      "sources": [
+       "12월 시금치"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "시금치 돼지고기 볶음 [3]",
+      "sources": [
+       "시금치 돼지고기 볶음"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "시금치전 [1]",
+      "sources": [
+       "12월 시금치"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "시금치들깨무침을 만들어 보세요 [4]",
+      "sources": [
+       "시금치들깨무침"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    }
+   }
+  },
+  {
+   "id": "R14",
+   "q": "자식들 오면 해 줄 소고기 요리",
+   "top_chunk": {
+    "before": [
+     "seasonal:m9-109:intake:5",
+     0.5931
+    ],
+    "after": [
+     "seasonal:m9-109:intake:7",
+     0.5931
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m9-109:buy_store:3",
+     0.5106
+    ],
+    "after": [
+     "seasonal:m9-109:origin:2",
+     0.5397
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "grounded",
+      "answer": "소갈비찜 구이 [1]",
+      "sources": [
+       "9월 소고기"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "소고기참나물겉절이를 만들어 주세요 [1]",
+      "sources": [
+       "9월 소고기"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "소고기채소불고기를 만들어 주세요 [2]",
+      "sources": [
+       "소고기채소불고기"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "소고기채소불고기를 만들어 보세요. [2]",
+      "sources": [
+       "소고기채소불고기"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    }
+   }
+  },
+  {
+   "id": "S01",
+   "q": "김장할 배추는 뭘 보고 골라야 속이 꽉 차 있어요?",
+   "top_chunk": {
+    "before": [
+     "seasonal:m11-139:buy_store:3",
+     0.6625
+    ],
+    "after": [
+     "seasonal:m11-139:buy:4",
+     0.684
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m11-139:intake:4",
+     0.6089
+    ],
+    "after": [
+     "seasonal:m11-139:intake:6",
+     0.6089
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "grounded",
+      "answer": "잎이 얇고 맥이 얇고 눌렀을 때 단단하며 속이 꽉 차고 노란색이 도는 배추를 고르세요 [1]",
+      "sources": [
+       "11월 배추"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "잎이 얇고 잎맥이 얇아 부드러운 배, 흰 부분을 눌러 단단하고 속이 꽉 차며 내부가 노란색을 띠는 것을 고르세요 [1]",
+      "sources": [
+       "11월 배추"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "잎이 얇고 부드러우며, 뿌리와 줄기 둘레가 비슷하고 눌렀을 때 단단하고 수분이 많으며, 속잎이 연백색·모이고 겹치지 않으며, 씹었을 때 달고 고소한 맛이 나고, 자르면 속이 꽉 차고 노란색이 적당히 [1]",
+      "sources": [
+       "11월 배추"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "잎이 얇고 잎맥이 얇으며 눌렀을 때 단단하고 수분이 많고 속이 꽉 차且 노란색이 도는 배추를 고르세요 [1]",
+      "sources": [
+       "11월 배추"
+      ],
+      "verdict": "ok",
+      "note": "한자 '且'가 섞임(내용은 자료와 같음)"
+     }
+    }
+   }
+  },
+  {
+   "id": "S02",
+   "q": "시금치 사 왔는데 냉장고에 어떻게 넣어 둬야 안 시들어요",
+   "top_chunk": {
+    "before": [
+     "seasonal:m12-59:intake:5",
+     0.6968
+    ],
+    "after": [
+     "seasonal:m12-59:store:4",
+     0.7382
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m12-59:buy_store:3",
+     0.6655
+    ],
+    "after": [
+     "seasonal:m12-59:intake:5",
+     0.6968
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "plain",
+      "answer": "시금치를 물기를 빼고 비닐팩에 넣어 냉장고 채소 칸에 보관하면 시들지 않아요",
+      "sources": []
+     },
+     "B": {
+      "status": "plain",
+      "answer": "시금치를 종이 타월이나 깨끗한 천에 싸서 비닐백에 넣고 냉장고 채소 칸에 보관하면 시들지 않아요.",
+      "sources": []
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "시금치를 사용 전 흙이 묻은 상태로 키친타월에 싸서 냉장고 신선실에 세워 보관하면 시들지 않아요 [1]",
+      "sources": [
+       "12월 시금치"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "시금치는 사용 전 흙이 묻은 상태로 키친타월에 싼 뒤 냉장고 신선실에 세워 보관하고, 필요할 때 물을 뿌려 수분을 유지하면 시들지 않아요 [1]",
+      "sources": [
+       "12월 시금치"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    }
+   }
+  },
+  {
+   "id": "S03",
+   "q": "누런 호박이 붓기 빼는 데 좋다던데 정말이에요?",
+   "top_chunk": {
+    "before": [
+     "seasonal:m11-133:overview:2",
+     0.6042
+    ],
+    "after": [
+     "seasonal:m11-133:efficacy:3",
+     0.6254
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m11-133:overview:3",
+     0.5877
+    ],
+    "after": [
+     "seasonal:m11-133:buy:4",
+     0.5207
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "grounded",
+      "answer": "네, 정말이에요. [1]",
+      "sources": [
+       "11월 늙은 호박"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "네, 누런 호박은 이뇨 작용을 촉진해 붓기를 없애는 데 도움이 됩니다. [1]",
+      "sources": [
+       "11월 늙은 호박"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "네, 늙은 호박은 이뇨 작용이 있어 붓기를 빼는 데 효과적입니다. [1]",
+      "sources": [
+       "11월 늙은 호박"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "네, 늙은 호박은 이뇨 작용을 촉진해 붓기를 없애는 데 좋습니다 [1]",
+      "sources": [
+       "11월 늙은 호박"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    }
+   }
+  },
+  {
+   "id": "S04",
+   "q": "고구마를 겨울에 베란다에 두면 안 된다던데 어디에 둬요",
+   "top_chunk": {
+    "before": [
+     "seasonal:m12-143:buy_store:3",
+     0.7064
+    ],
+    "after": [
+     "seasonal:m12-143:store:4",
+     0.7438
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m12-143:intake:4",
+     0.5945
+    ],
+    "after": [
+     "seasonal:m12-143:intake:5",
+     0.5945
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "grounded",
+      "answer": "겨울에 고구마를 베란다에 두면 안 되니, 통풍이 잘되고 직사광선이 없는 서늘한 곳에 보관하세요 [1]",
+      "sources": [
+       "12월 고구마"
+      ],
+      "verdict": "partial",
+      "note": "'온도가 낮지 않은 곳'을 '서늘한 곳'으로 — 겨울 베란다가 안 되는 이유(냉해)를 놓침"
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "통풍이 잘되고 직사광선이 없는 서늘한 곳에 고구마를 보관하세요 [1]",
+      "sources": [
+       "12월 고구마"
+      ],
+      "verdict": "partial",
+      "note": "'온도가 낮지 않은 곳'을 '서늘한 곳'으로 — 겨울 베란다가 안 되는 이유(냉해)를 놓침"
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "통풍이 잘되고 직사광선이 없는 서늘한 곳에 보관하세요 [1]",
+      "sources": [
+       "12월 고구마"
+      ],
+      "verdict": "partial",
+      "note": "'온도가 낮지 않은 곳'을 '서늘한 곳'으로 — 겨울 베란다가 안 되는 이유(냉해)를 놓침"
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "통풍이 잘 되고 직사광선이 없는 서늘한 곳에 보관하세요 [1]",
+      "sources": [
+       "12월 고구마"
+      ],
+      "verdict": "partial",
+      "note": "'온도가 낮지 않은 곳'을 '서늘한 곳'으로 — 겨울 베란다가 안 되는 이유(냉해)를 놓침"
+     }
+    }
+   }
+  },
+  {
+   "id": "S05",
+   "q": "유자차 담그는 유자는 몸 어디에 좋아요",
+   "top_chunk": {
+    "before": [
+     "seasonal:m11-141:intake:3",
+     0.6143
+    ],
+    "after": [
+     "seasonal:m11-141:intake:5",
+     0.6143
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m11-141:overview:1",
+     0.6023
+    ],
+    "after": [
+     "seasonal:m11-141:efficacy:2",
+     0.5904
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "grounded",
+      "answer": "기관지 [3]",
+      "sources": [
+       "유자향의 곤약 냉채"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "기관지, 폐, 피부, 스트레스 해소에 좋습니다 [3]",
+      "sources": [
+       "유자향의 곤약 냉채"
+      ],
+      "verdict": "partial",
+      "note": "자료에 없는 '폐'"
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "피로 회복, 소화 촉진, 감기 예방, 신경통 완화, 뇌졸중·암 예방, 신경염·피부염·시력 보호, 골다공증·모세혈관 강화 [1]",
+      "sources": [
+       "11월 유자"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "피로 회복, 소화 촉진, 감기 예방, 신경통 완화, 골다공증 예방 등 [1]",
+      "sources": [
+       "11월 유자"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    }
+   }
+  },
+  {
+   "id": "S06",
+   "q": "도라지 쓴맛은 어떻게 빼요",
+   "top_chunk": {
+    "before": [
+     "seasonal:m7-121:intake:4",
+     0.7102
+    ],
+    "after": [
+     "seasonal:m7-121:store:5",
+     0.716
+    ]
+   },
+   "next_chunk": {
+    "before": [
+     "seasonal:m7-121:overview:1",
+     0.6297
+    ],
+    "after": [
+     "seasonal:m7-121:intake:6",
+     0.7102
+    ]
+   },
+   "answers": {
+    "before": {
+     "A": {
+      "status": "grounded",
+      "answer": "도라지를 물에 삶아 쓴 맛을 빼고, 필요하면 꿀을 섞어 약한 불에 졸여도 된다 [1]",
+      "sources": [
+       "7월 도라지"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "물에 삶아 쓴 맛을 빼고, 꿀을 섞어 약한 불에 졸여 쓴맛을 줄일 수 있습니다 [1]",
+      "sources": [
+       "7월 도라지"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    },
+    "after": {
+     "A": {
+      "status": "grounded",
+      "answer": "도라지를 껍질을 벗기고 잘게 찢은 뒤 소금을 뿌려 주물러 쓴맛을 뺀 뒤 물에 담가 둔다 [1]",
+      "sources": [
+       "7월 도라지"
+      ],
+      "verdict": "ok",
+      "note": null
+     },
+     "B": {
+      "status": "grounded",
+      "answer": "도라지를 껍질을 벗긴 뒤 잘게 찢고 소금을 뿌려 주물러 쓴맛을 뺀 뒤 물에 담가 두세요 [1]",
+      "sources": [
+       "7월 도라지"
+      ],
+      "verdict": "ok",
+      "note": null
+     }
+    }
+   }
+  }
+ ]
+}

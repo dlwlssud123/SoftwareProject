@@ -142,6 +142,24 @@ def test_seasonal_chunk_has_header_sections_and_db_content_hash():
     assert all(c.allergens == [] and c.quality_flags == ["allergen_analysis_complete"] for c in cs)
 
 
+def test_long_seasonal_food_puts_each_part_in_its_own_section():
+    # 12/04: '고르는 법·보관'을 한 조각에 두면 긴 품종 설명에 묻혀 보관 질문에 '먹는 법' 조각이 먼저 맞았다.
+    from agetech_data.rag.chunks import seasonal_chunks
+
+    row = _seasonal_rows()["시금치"]
+    assert [c.section for c in seasonal_chunks(row, "seasonal:abc")] == ["all"]  # 짧으면 그대로 하나
+    cs = seasonal_chunks(row, "seasonal:abc", max_chars=250)                   # 길면 항목별
+    by_section = {}
+    for c in cs:
+        by_section.setdefault(c.section, []).append(c.content)
+    assert set(by_section) <= {"origin", "efficacy", "buy", "store", "intake"} and "store" in by_section
+    store = " / ".join(by_section["store"])
+    assert "보관·손질:" in store and "고르는 법:" not in store and "먹는 법:" not in store
+    assert all("보관·손질:" not in body for s, bodies in by_section.items() if s != "store" for body in bodies)
+    assert [c.chunk_id for c in cs] == [f"seasonal:{c.source_id}:{c.section}:{c.chunk_no}" for c in cs]
+    assert [c.chunk_no for c in cs] == list(range(1, len(cs) + 1))
+
+
 @pytest.mark.parametrize("name,allergens,complete", [
     ("시금치", [], True), ("두부", ["대두"], True), ("콩나물", ["대두"], True), ("달걀", ["알류"], True),
     ("요거트", ["우유"], True), ("잣", ["잣"], True), ("닭가슴살/닭안심", ["닭고기"], True),

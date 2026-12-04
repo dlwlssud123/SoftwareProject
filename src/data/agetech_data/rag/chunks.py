@@ -31,7 +31,7 @@ class Chunk:
     chunk_id: str
     source_type: str                 # welfare_central / welfare_local / recipe / seasonal
     source_id: str
-    section: str                     # all / overview / benefits / apply / steps / buy_store / intake
+    section: str                     # all / overview / benefits / apply / steps / origin / efficacy / buy / store / intake
     chunk_no: int
     title: str
     content: str
@@ -299,9 +299,13 @@ def seasonal_chunks(row: dict, data_version: str, max_chars: int = MAX_CHARS) ->
 
     related = [r for r in row.get("official_related_recipes") or [] if r]
     allergens, complete = seasonal_allergens(row["name"])
+    # 길면 항목마다 따로 나눈다(12/04). 예전처럼 '고르는 법·보관'을 한 조각에 두면 품종 설명이 길어 보관 질문에
+    # '먹는 법' 조각이 먼저 맞았다(시금치: 먹는 법 0.697 > 고르는 법·보관 0.665, 보관만 떼면 0.750).
     sections = [
-        ("overview", [part("유래·특징", "origin"), part("영양·효능", "efficacy")]),
-        ("buy_store", [part("고르는 법", "purchase_tip"), part("보관·손질", "storage_prep")]),
+        ("origin", [part("유래·특징", "origin")]),
+        ("efficacy", [part("영양·효능", "efficacy")]),
+        ("buy", [part("고르는 법", "purchase_tip")]),
+        ("store", [part("보관·손질", "storage_prep")]),
         ("intake", [part("먹는 법", "intake"),
                     f"농촌진흥청 관련 레시피: {', '.join(related)}" if related else ""]),
     ]
