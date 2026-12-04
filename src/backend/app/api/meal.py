@@ -162,6 +162,10 @@ def recommend_meal(
             seasonal,
             recently_featured,
             recently_eaten_revisions,
+            seed=(
+                f"{auth.user.id}:{now.astimezone(KOREA_TIMEZONE).date().isoformat()}:"
+                f"{payload.meal_time}"
+            ),
         )
         items = [
             RecipeRecommendation(
