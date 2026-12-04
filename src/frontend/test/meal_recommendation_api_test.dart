@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:valueflow/core/network/api_client.dart';
 import 'package:valueflow/data/meal_recommendation_api.dart';
 import 'package:valueflow/data/demo_repository.dart';
+import 'package:valueflow/models/recipe_record.dart';
 import 'package:valueflow/models/recommendations.dart';
 import 'package:valueflow/screens/profile_form.dart';
 import 'package:valueflow/screens/recommendation_results.dart';
@@ -68,6 +69,26 @@ void main() {
                             {'no': 1, 'text': '끓인다'},
                           ],
                           'nutrition': {'protein_g': 3},
+                          'computed_nutrition': {
+                            'basis': 'whole_recipe',
+                            'servings': null,
+                            'total': {
+                              'energy_kcal': 480,
+                              'protein_g': 20,
+                              'carbohydrate_g': 60,
+                              'fat_g': 10,
+                              'sodium_mg': 900,
+                            },
+                            'per_serving': null,
+                            'partial_nutrients': [],
+                            'complete': true,
+                            'density': {
+                              'sodium_mg_per_1000kcal': 1875,
+                              'carbohydrate_energy_pct': 50,
+                            },
+                            'notices': [],
+                            'version': 'test',
+                          },
                           'allergens': {'detected': []},
                           'images': {'small': null},
                         },
@@ -122,6 +143,9 @@ void main() {
       final item = result.items.single;
       expect(item.recipe.calories, isNull);
       expect(item.recipe.protein, 3);
+      // 카드는 레시피 상세와 같은 기준 — 재료로 계산한 값, 몇 인분인지 모르면 '전체'
+      expect(item.recipe.computed!.total.energyKcal, 480);
+      expect(cardNutrition(item.recipe), '전체 480 kcal · 단백질 20 g');
       expect(item.recipe.steps, ['1. 끓인다']);
       expect(item.softMatch, isTrue);
       expect(item.simpleMatch, isTrue);
@@ -266,7 +290,7 @@ void main() {
         tester.getTopLeft(warning).dy,
         lessThan(tester.getTopLeft(preferred).dy),
       );
-      expect(find.text('나트륨 표기량 참고'), findsOneWidget);
+      expect(find.text('나트륨 적은 메뉴 우선'), findsOneWidget);
       expect(find.text('부드러운 조리'), findsOneWidget);
       final other = find.text('다른 추천 메뉴');
       await tester.scrollUntilVisible(other, 250);
@@ -274,4 +298,34 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('per-serving computed nutrition is labelled with its serving count', () {
+    final computed = ComputedNutrition.fromJson({
+      'servings': 2,
+      'total': {'energy_kcal': 600, 'protein_g': 30},
+      'per_serving': {'energy_kcal': 300, 'protein_g': 15},
+      'partial_nutrients': ['energy_kcal'],
+      'complete': false,
+      'density': <String, dynamic>{},
+      'notices': [],
+    });
+    final recipe = Recipe(
+      id: '9',
+      name: '된장국',
+      ingredients: '된장 20g',
+      steps: const ['1. 끓인다'],
+      calories: 900,
+      sodium: null,
+      protein: null,
+      carbs: null,
+      fat: null,
+      method: '끓이기',
+      allergens: const {},
+      soft: false,
+      fromServer: true,
+      computed: computed,
+    );
+    expect(computedTitle(computed), '재료로 계산한 1인분 (2인분 기준)');
+    expect(cardNutrition(recipe), '1인분 300 kcal · 단백질 15 g (일부 재료)');
+  });
 }
