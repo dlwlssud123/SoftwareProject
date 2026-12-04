@@ -128,9 +128,10 @@ def collect_epis_recipes(
         for name, value in keys.items()
     }
     try:
-        basics, grouped = (
+        basics, grouped, orphan_details = (
             {},
             {"ingredients": defaultdict(list), "steps": defaultdict(list)},
+            {"ingredients": [], "steps": []},
         )
         for row in tables["basic"]:
             sid = numeric_id(row.get("RECIPE_ID"))
@@ -144,8 +145,11 @@ def collect_epis_recipes(
                     numeric_id(row.get("RECIPE_ID")),
                     numeric_id(row.get(field)),
                 )
-                if sid not in basics or (sid, order) in seen:
-                    raise ValueError("EPIS: orphan or duplicate detail row")
+                if sid not in basics:
+                    orphan_details[name].append(row)
+                    continue
+                if name == "ingredients" and (sid, order) in seen:
+                    raise ValueError("EPIS: duplicate ingredient row")
                 seen.add((sid, order))
                 grouped[name][sid].append(row)
             for entries in grouped[name].values():
@@ -170,6 +174,10 @@ def collect_epis_recipes(
         "total_count": len(items),
         "item_count": len(items),
         "items_sha256": sha256_json(items),
+        # Some source detail rows refer to recipes no longer present in the
+        # basic table. Keep them for audit and table checks, but never attach
+        # them to another recipe or expose them as candidates.
+        "orphan_details": orphan_details,
         "tables": {
             name: {
                 "service": TABLES[name],

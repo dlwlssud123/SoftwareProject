@@ -70,10 +70,28 @@ def validate_snapshot(payload: dict) -> tuple[list[dict], dict]:
     ids = [numeric_id(item["source_id"]) for item in items]
     if len(ids) != len(set(ids)):
         raise ValueError("EPIS duplicate recipe ID")
+    orphan_details = meta.get("orphan_details", {})
+    if not isinstance(orphan_details, dict) or set(orphan_details) != {
+        "ingredients",
+        "steps",
+    }:
+        raise ValueError("EPIS orphan detail audit data required")
+    if any(
+        not isinstance(orphan_details[name], list)
+        or not all(isinstance(row, dict) for row in orphan_details[name])
+        for name in orphan_details
+    ):
+        raise ValueError("EPIS orphan detail rows required")
+    basic_ids = set(ids)
+    for name, rows in orphan_details.items():
+        if any(numeric_id(row.get("RECIPE_ID")) in basic_ids for row in rows):
+            raise ValueError("EPIS orphan row belongs to a listed recipe")
     tables = {
         "basic": [item["basic"] for item in items],
-        "ingredients": [row for item in items for row in item["ingredients"]],
-        "steps": [row for item in items for row in item["steps"]],
+        "ingredients": [row for item in items for row in item["ingredients"]]
+        + orphan_details["ingredients"],
+        "steps": [row for item in items for row in item["steps"]]
+        + orphan_details["steps"],
     }
     for name, rows in tables.items():
         rows.sort(key=lambda row: int(numeric_id(row.get("ROW_NUM"))))
@@ -139,14 +157,19 @@ def effective_recipe(item: dict) -> dict:
             "method_basis": "source_category",
         },
     }
-    seen = set()
-    for step in sorted(
-        steps, key=lambda value: int(numeric_id(value.get("COOKING_NO")))
-    ):
-        no = int(numeric_id(step.get("COOKING_NO")))
-        if no in seen or no > 20:
-            raise ValueError("EPIS duplicate step or unsupported step number")
-        seen.add(no)
+    step_numbers = [numeric_id(step.get("COOKING_NO")) for step in steps]
+    duplicate_numbers = len(step_numbers) != len(set(step_numbers))
+    ordered_steps = (
+        sorted(steps, key=lambda step: int(numeric_id(step.get("ROW_NUM"))))
+        if duplicate_numbers
+        else sorted(steps, key=lambda step: int(numeric_id(step.get("COOKING_NO"))))
+    )
+    if duplicate_numbers and len(ordered_steps) > 20:
+        raise ValueError("EPIS unsupported step count")
+    for index, step in enumerate(ordered_steps, start=1):
+        no = index if duplicate_numbers else int(numeric_id(step.get("COOKING_NO")))
+        if no > 20:
+            raise ValueError("EPIS unsupported step number")
         text = clean_text(step.get("COOKING_DC"))
         if text:
             row[f"MANUAL{no:02}"] = f"{no}. {text}"

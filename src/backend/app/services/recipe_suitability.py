@@ -232,9 +232,11 @@ def familiar_home_meal(record: RecipeRecord) -> bool:
 
 
 def simple_meal(record: RecipeRecord) -> bool:
-    # A short side-dish recipe is still not a quick meal. Existing public sources
-    # do not consistently give durations, so never invent a number of minutes.
-    if recipe_group(record) not in ("rice", "noodles", "soup", "protein"):
+    # Recommendations show one recipe as a meal, so soups and protein dishes that
+    # normally need rice or side dishes must not count as a complete quick meal.
+    # Existing public sources do not consistently give durations, so never invent
+    # a number of minutes.
+    if recipe_group(record) not in ("rice", "noodles"):
         return False
     preparation = record.preparation
     if preparation and (

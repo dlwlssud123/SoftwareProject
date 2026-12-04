@@ -43,11 +43,11 @@ def test_recommendations_require_a_session(client):
 
 
 def test_soft_food_and_simple_meal_labels_are_distinct():
-    def record(recipe_id, name, method, ingredients, steps):
+    def record(recipe_id, name, method, ingredients, steps, category="일품"):
         row = {
             "RCP_SEQ": recipe_id,
             "RCP_NM": name,
-            "RCP_PAT2": "일품",
+            "RCP_PAT2": category,
             "RCP_WAY2": method,
             "RCP_PARTS_DTLS": ingredients,
             **{f"MANUAL{no:02}": f"{no}. 재료를 익힌다." for no in steps},
@@ -56,7 +56,14 @@ def test_soft_food_and_simple_meal_labels_are_distinct():
 
     recipes = [
         record("1", "오이 양념 볶음", "볶기", "오이 100g", [1, 3]),
-        record("2", "달걀찜", "찌기", "달걀 100g", [1, 2]),
+        record(
+            "2",
+            "달걀볶음밥",
+            "볶기",
+            "달걀 100g, 쌀 100g",
+            [1, 2],
+            "밥",
+        ),
         record("3", "오이전", "굽기", "오이 100g", [1, 2]),
         record("4", "새우죽", "끓이기", "새우 50g, 쌀 100g", [1, 2, 3, 4, 5]),
         record("5", "오이 반죽", "기타", "오이 100g", [1, 2, 3, 4, 5]),
@@ -64,12 +71,13 @@ def test_soft_food_and_simple_meal_labels_are_distinct():
     soup = record("6", "호박 수프", "끓이기", "호박 100g", [1, 2])
     soup.steps[1].text = "삶은 호박을 믹서에 넣어 곱게 간다."
     recipes.append(soup)
+    recipes.append(record("7", "달걀찜", "찌기", "달걀 100g", [1, 2]))
     payload = RecipeRecommendationRequest(
         meal_time="lunch",
         soft_food=True,
         simple_cooking=True,
         preferred_ingredients=["오이"],
-        limit=6,
+        limit=7,
     )
     ranked = recommend(recipes, payload, Preferences(), [], {}, [], set())
     assert {
@@ -77,11 +85,12 @@ def test_soft_food_and_simple_meal_labels_are_distinct():
         for match in ranked
     } == {
         "1": (False, False),  # Missing steps cannot qualify as simple.
-        "2": (True, True),  # Quick egg dishes are explicitly served with rice.
+        "2": (False, True),  # A complete egg fried-rice meal is simple, not soft.
         "3": (False, False),
         "4": (True, True),  # Five steps can still make a familiar quick meal.
         "5": (False, False),
         "6": (True, False),
+        "7": (True, False),  # A steamed egg side dish is soft, not a full meal.
     }
 
 
@@ -311,7 +320,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
         data = response.json()["data"]
-        assert data["rules_version"] == "meal-rules-7"
+        assert data["rules_version"] == "meal-rules-8"
         run_id = UUID(data["recommendation_id"])
         run = db.get(RecommendationRun, run_id)
         assert run.user_id == UUID(user["user_id"])

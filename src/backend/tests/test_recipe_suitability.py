@@ -88,7 +88,9 @@ def test_simple_meals_include_familiar_complete_meals_and_honor_both_favorites()
     plain = dish(2, "달걀볶음밥")
     assert simple_meal(chicken)
     assert simple_meal(plain)
-    assert simple_meal(dish(6, "두부구이", "반찬", "두부 100g", method="굽기"))
+    assert simple_meal(dish(6, "잔치국수", "일품", "국수 100g, 달걀 50g"))
+    assert not simple_meal(dish(7, "두부구이", "반찬", "두부 100g", method="굽기"))
+    assert not simple_meal(dish(8, "감자국", "국&찌개", "감자 100g, 두부 100g"))
     assert not simple_meal(dish(3, "오이무침", "반찬", "오이 100g", steps=1))
     assert not simple_meal(dish(4, "깐풍파스타", "일품"))
     assert not simple_meal(dish(5, "닭고기덮밥", method="튀기기"))
@@ -145,6 +147,7 @@ def test_simple_meal_pool_preserves_favorites_without_picking_complex_alternativ
             steps=12,
         ),
         dish(5, "카레닭 룰라이드", "일품", "닭고기 100g, 감자 100g", steps=8),
+        dish(6, "소고기감자덮밥", ingredients="소고기 100g, 감자 100g, 쌀 100g"),
     ]
     request = RecipeRecommendationRequest(
         meal_time="lunch",
@@ -154,5 +157,5 @@ def test_simple_meal_pool_preserves_favorites_without_picking_complex_alternativ
     )
     ranked = recommend(records, request, Preferences(), [], {}, [], set())
     assert ranked[0].record.recipe_id == "1"
-    assert {entry.record.recipe_id for entry in ranked} == {"1", "2", "3"}
+    assert {entry.record.recipe_id for entry in ranked} == {"1", "3", "6"}
     assert all(entry.simple_match for entry in ranked)

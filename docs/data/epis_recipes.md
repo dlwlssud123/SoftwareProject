@@ -12,6 +12,12 @@
 
 신청 안내: [기본정보](https://www.data.go.kr/data/15057205/openapi.do), [재료](https://data.mafra.go.kr/opendata/data/indexOpenDataDetail.do?data_id=20150827000000000465), [조리과정](https://data.mafra.go.kr/opendata/data/indexOpenDataDetail.do?data_id=20150827000000000466).
 
+## 실데이터 검토 — 2026-12-04
+
+승인된 세 API를 실제 호출해 기본정보 537건, 재료 6,104행, 조리과정 3,022행을 받았다. 기본정보에 없는 상세 행은 재료 171행·38개 ID, 조리과정 152행·38개 ID였다. 이 행들은 수집본 메타데이터와 테이블 해시에 보존하고 레시피 후보에는 연결하지 않는다. 기본정보에서 한식 385건을 가져오기 미리보기로 검증했으며, 보류(`hold`)는 0건이다. 전부 `flagged`인 이유는 출처에 1인분 영양값·중량·이미지가 없기 때문이다. 원천 열량 문구도 기준량이 불명확해 앱 영양값으로 사용하지 않는다.
+
+기존 식품안전나라 1,156건과 비교한 결과 174개 농정원 레시피에 수동 검토 후보가 있었고, 후보 관계는 312건이었다. 그중 48건은 이름 유사도가 0.8 이상(정규화한 이름이 같은 11건 포함), 126건은 0.65~0.8이었다. 이름이 같은 `나박김치`, `골뱅이무침`, `잡채` 등도 재료·조리과정 유사도가 낮거나 분량 근거가 없어 모두 수동 검토로 남겼다. 자동 병합 후보는 0건이다. 비교 후보가 없었던 211건에는 오곡밥, 약식, 흑임자죽, 감자수제비, 만둣국, 청국장찌개 등이 포함됐다. 이 결과는 [농림축산식품교육문화정보원 레시피 API](https://data.mafra.go.kr/opendata/data/indexOpenDataDetail.do?data_id=20150827000000000464)에서 2026-12-04에 받은 자료 기준이며, 실제 서비스 DB에는 아직 반영하지 않았다.
+
 ```powershell
 # 레포 루트: 세 테이블 전량을 수집한 뒤에만 최신본 교체
 uv run --project src/backend --locked python -m agetech_data.refresh --source epis_recipes
@@ -25,7 +31,7 @@ uv run --locked python -m app.jobs.import_epis_recipes --apply
 uv run --locked python -m app.jobs.import_epis_recipes --verify
 ```
 
-수집본은 `data/raw/recipes/epis_recipes.json`, 중복 검토 보고서는 `data/processed/epis_duplicate_review.json`에 둔다(모두 gitignore). 페이지 수·행 순번·식별자 중복·소유 관계·세 테이블의 건수와 해시를 검증한다. 하나라도 실패하면 부분 수집본을 게시하지 않는다. 레시피별 필수 재료·단계가 부족하면 기존 품질 검증의 `hold`로 조회에서 제외한다. 인분은 `N인분`이 명시된 경우만 사용한다. 원천 열량은 인분 기준을 확인하기 전까지 계산 영양값으로 전용하거나 나누지 않는다. 원문과 출처 메타데이터는 보관한다.
+수집본은 `data/raw/recipes/epis_recipes.json`, 중복 검토 보고서는 `data/processed/epis_duplicate_review.json`에 둔다(모두 gitignore). 페이지 수·행 순번·식별자·세 테이블 전체의 건수와 해시를 검증한다. 기본정보에 없는 상세 행은 고아 행으로 분리해 원문·해시를 보존하되 레시피에 연결하거나 후보로 제공하지 않는다. 조리과정 순번이 중복된 레시피는 원천의 행 순서를 사용해 표시 순서를 만들고, 원천 순번은 수정하지 않은 채 보존한다. 페이지 누락·기본정보 중복 ID·중복 재료 순번·해시 불일치 등은 계속 수집 실패로 처리하며 마지막 정상 판본을 유지한다. 레시피별 필수 재료·단계가 부족하면 기존 품질 검증의 `hold`로 조회에서 제외한다. 인분은 `N인분`이 명시된 경우만 사용한다. 원천 열량은 인분 기준을 확인하기 전까지 계산 영양값으로 전용하거나 나누지 않는다. 원문과 출처 메타데이터는 보관한다.
 
 ## 기존 데이터와 구분
 

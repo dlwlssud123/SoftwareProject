@@ -106,6 +106,47 @@ def test_complete_three_tables_page_and_join_without_publishing_credentials():
     assert check_recipe(row).nutrition.ingredient_servings == 2
 
 
+def test_unmatched_detail_rows_are_retained_but_never_attached_to_candidates():
+    data = tables()
+    data["ingredients"].append(
+        {
+            "ROW_NUM": 4,
+            "RECIPE_ID": 99,
+            "IRDNT_SN": 1,
+            "IRDNT_NM": "보존용",
+            "IRDNT_CPCTY": "1개",
+            "IRDNT_TY_NM": "주재료",
+        }
+    )
+    data["steps"].append(
+        {
+            "ROW_NUM": 4,
+            "RECIPE_ID": 99,
+            "COOKING_NO": 1,
+            "COOKING_DC": "보존용 원문",
+            "STEP_TIP": "",
+        }
+    )
+    result = collected(data)
+    items, meta = validate_snapshot(result)
+    assert len(items) == 2
+    assert len(meta["orphan_details"]["ingredients"]) == 1
+    assert len(meta["orphan_details"]["steps"]) == 1
+    assert all(item["source_id"] != "99" for item in items)
+
+
+def test_duplicate_source_step_numbers_use_source_row_order_and_keep_raw_rows():
+    data = tables()
+    data["steps"][0]["COOKING_NO"] = 2
+    data["steps"][1]["COOKING_NO"] = 2
+    result = collected(data)
+    items, _ = validate_snapshot(result)
+    effective = effective_recipe(items[0])
+    assert effective["MANUAL01"] == "1. 닭고기를 익힌다."
+    assert effective["MANUAL02"] == "2. 밥 위에 닭고기를 담는다."
+    assert [row["COOKING_NO"] for row in items[0]["steps"]] == [2, 2]
+
+
 @pytest.mark.parametrize("name", ["ingredients", "steps"])
 def test_missing_service_approval_rejects_whole_collection(name):
     with pytest.raises(client.CollectError, match="INFO-100") as error:
@@ -119,13 +160,11 @@ def test_missing_service_approval_rejects_whole_collection(name):
     assert "private-key" not in str(error.value)
 
 
-@pytest.mark.parametrize("mutation", ["duplicate", "orphan", "bad_order"])
+@pytest.mark.parametrize("mutation", ["duplicate", "bad_order"])
 def test_corrupt_rows_never_form_a_complete_snapshot(mutation):
     data = tables()
     if mutation == "duplicate":
         data["basic"][1]["RECIPE_ID"] = 1
-    elif mutation == "orphan":
-        data["ingredients"][0]["RECIPE_ID"] = 99
     else:
         data["steps"][1]["ROW_NUM"] = 1
     with pytest.raises(client.CollectError):
@@ -150,6 +189,9 @@ def test_loader_rejects_detail_removal_and_tampered_metadata():
         lambda d: d["items"][0]["ingredients"].pop(),
         lambda d: d["meta"].update(complete=False),
         lambda d: d["meta"]["tables"]["steps"].update(total_count=999),
+        lambda d: d["meta"]["orphan_details"]["steps"].append(
+            {"ROW_NUM": 999, "RECIPE_ID": 99, "COOKING_NO": 1}
+        ),
     ):
         changed = copy.deepcopy(result)
         mutate(changed)

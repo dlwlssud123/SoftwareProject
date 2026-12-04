@@ -24,7 +24,7 @@ from app.services.recipe_suitability import (
     suitable_for_meal,
 )
 
-RULES_VERSION = "meal-rules-7"
+RULES_VERSION = "meal-rules-8"
 # Compare the portion-free values of the ingredient-based nutrition
 # (food_nutrition_contract.md 3.2). The public per-serving figures have no
 # serving basis and the ingredient lists feed different numbers of people, so
