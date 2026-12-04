@@ -151,17 +151,100 @@ def test_source_change_during_model_call_never_returns_old_answer(
     food["call"].assert_called_once()
 
 
-def test_food_retrieval_normalizes_postgres_timestamp_for_prompt():
+def database(rows, next_chunk=None):
+    """A session answering the version, search and next-chunk queries of food_rag.retrieve."""
+    calls = []
+
+    def execute(statement, params=None):
+        sql = str(statement)
+        calls.append((sql, params))
+        result = Mock()
+        if ":chunk_id" in sql:
+            result.mappings.return_value.one_or_none.return_value = next_chunk
+        elif sql.lstrip().startswith("SELECT index_version"):
+            result.mappings.return_value.one_or_none.return_value = {
+                "index_version": "test-index",
+                "embedding_model": food_rag.MODEL_ID,
+            }
+        else:
+            result.mappings.return_value.all.return_value = rows
+        return result
+
     db = Mock()
-    db.execute.return_value.mappings.return_value.one_or_none.return_value = {
-        "index_version": "test-index",
-        "embedding_model": food_rag.MODEL_ID,
-    }
-    chunk = dict(
-        hit(1, 0.62).chunk,
-        similarity=0.62,
-        source_checked_at=datetime(2026, 12, 4, tzinfo=UTC),
+    db.execute.side_effect = execute
+    return db, calls
+
+
+def row(rank, similarity, *args, **cells):
+    return dict(hit(rank, similarity, *args).chunk, similarity=similarity, **cells)
+
+
+def test_food_retrieval_normalizes_postgres_timestamp_for_prompt():
+    db, _ = database(
+        [row(1, 0.62, source_checked_at=datetime(2026, 12, 4, tzinfo=UTC))]
     )
-    db.execute.return_value.mappings.return_value.all.return_value = [chunk]
     hits = food_rag.retrieve(db, [0.0] * 1024)
     assert "확인 2026-12-04" in format_context(hits)
+
+
+def test_best_source_also_brings_its_next_closest_chunk():
+    # 2026-12-04: a spinach storage question matched the eating section first, so the
+    # model never saw the storage section and used another food's storage advice.
+    spinach = dict(
+        row(1, 0.70, "seasonal", "m12-59", "12월 시금치"),
+        chunk_id="seasonal:m12-59:intake:5",
+        content="[제철 식재료] 12월 · 시금치\n먹는 법: 데쳐서 나물로",
+    )
+    other = row(2, 0.61, "seasonal", "m3-27", "3월 냉이")
+    db, calls = database(
+        [spinach, other],
+        {
+            "chunk_id": "seasonal:m12-59:store:4",
+            "content": "[제철 식재료] 12월 · 시금치\n보관법: 키친타월에 싸서 세워 보관",
+        },
+    )
+    hits = food_rag.retrieve(db, [0.0] * 1024)
+    assert hits[0].chunk["content"] == (
+        "[제철 식재료] 12월 · 시금치\n먹는 법: 데쳐서 나물로\n"
+        "보관법: 키친타월에 싸서 세워 보관"
+    )
+    assert hits[0].chunk["next_chunk_id"] == "seasonal:m12-59:store:4"
+    assert hits[1].chunk["content"] == other["content"]  # only the best source grows
+    assert [h.rank for h in hits] == [1, 2]
+    (params,) = [p for sql, p in calls if ":chunk_id" in sql]
+    assert params["source_type"] == "seasonal" and params["source_id"] == "m12-59"
+    assert params["chunk_id"] == "seasonal:m12-59:intake:5"
+    assert params["embedding_model"] == food_rag.MODEL_ID
+
+
+def test_single_chunk_source_is_unchanged():
+    db, _ = database([row(1, 0.62)], next_chunk=None)
+    (only,) = food_rag.retrieve(db, [0.0] * 1024)
+    assert only.chunk["content"] == "고등어된장구이 재료와 만드는 법"
+    assert "next_chunk_id" not in only.chunk
+
+
+def test_no_food_match_skips_the_next_chunk_query():
+    db, calls = database([])
+    assert food_rag.retrieve(db, [0.0] * 1024) == []
+    assert not [sql for sql, _ in calls if ":chunk_id" in sql]
+
+
+@pytest.mark.parametrize(
+    ("content", "extra", "expected"),
+    [
+        (
+            "[레시피] 죽\n재료: 쌀",
+            "[레시피] 죽\n만드는 법: 끓인다",
+            "[레시피] 죽\n재료: 쌀\n만드는 법: 끓인다",
+        ),
+        (
+            "[레시피] 죽\n재료: 쌀",
+            "만드는 법: 끓인다",
+            "[레시피] 죽\n재료: 쌀\n만드는 법: 끓인다",
+        ),
+        ("한 줄", "한 줄", "한 줄\n한 줄"),
+    ],
+)
+def test_next_chunk_drops_only_a_repeated_heading(content, extra, expected):
+    assert food_rag.with_next_chunk(content, extra) == expected
