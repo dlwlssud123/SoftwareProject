@@ -213,14 +213,14 @@ bash deploy/test-release.sh valueflow-backend:ci "$(git rev-parse HEAD)"
 - **복지 매일 갱신**: 화~일 03:00 KST (`--welfare-only --verify`)
 - **레시피·영양 주간 갱신**: 월 03:00 KST (`--verify`)
 - **예약 방식**:
-  1. **GitHub Actions 스케줄러 (`.github/workflows/data-refresh.yml`)**: 18:00 UTC(다음 날 03:00 KST)에 기업 서버로 SSH 연결해 `refresh.sh`를 호출한다. 일요일 항목(`0 18 * * 0`)이 주간 전체, 월~토 항목(`0 18 * * 1-6`)이 복지만이다. 모드는 시작 시각의 요일이 아니라 실행된 예약 항목으로 정한다. GitHub 예약은 몇 시간 늦게 시작할 수 있기 때문이다(2026-11-26 예약분은 7.5시간 늦게 시작). `workflow_dispatch`로 즉시 수동 실행도 할 수 있다.
+  1. **GitHub Actions 스케줄러 (`.github/workflows/data-refresh.yml`)**: 18:17 UTC(다음 날 03:17 KST)에 기업 서버로 SSH 연결해 `refresh.sh`를 호출한다. 일요일 항목(`17 18 * * 0`)이 주간 전체, 월~토 항목(`17 18 * * 1-6`)이 복지만이다. 모드는 시작 시각의 요일이 아니라 실행된 예약 항목으로 정한다. GitHub 예약은 몇 시간 늦게 시작하거나 빠질 수 있기 때문이다(2026-11-26 7.5시간, 2026-12-02 21시간 늦게 시작, 11/30~12/01 한 번 빠짐). 부하가 몰리는 정각을 피해 17분에 둔다. `workflow_dispatch`로 즉시 수동 실행도 할 수 있다. 실행이 실패하면 저장소 이슈 '정기 데이터 갱신 실패'를 열거나(열려 있으면 댓글) 데이터 담당에게 배정한다 — 예약 실행 실패 메일은 cron 줄을 마지막으로 고친 사람에게만 가기 때문이다. 담당자는 저장소 변수 `DATA_REFRESH_ALERT_ASSIGNEES`(쉼표 구분)로 바꾼다.
   2. **서버 crontab 등록** (KST 시간대 서버 기준). Actions 예약과 함께 켜지 않는다. 같은 잠금을 쓰므로 늦게 온 쪽은 건너뛴다.
      ```cron
      0 3 * * 1 /home/kapje90/Documents/ValueFlow/refresh.sh --verify >> /home/kapje90/Documents/ValueFlow/data/processed/cron.log 2>&1
      0 3 * * 0,2-6 /home/kapje90/Documents/ValueFlow/refresh.sh --welfare-only --verify >> /home/kapje90/Documents/ValueFlow/data/processed/cron.log 2>&1
      ```
 - 장애 시 스냅샷 롤백과 DB 트랜잭션 롤백으로 기존 정상 데이터가 안전하게 유지되며, 최근 성공 시각과 실패 단계는 `job_runs` 테이블 및 관리자 웹 **[수집 작업]** 화면에서 확인할 수 있다.
-- **RAG 인덱스는 서버에서 다시 만들지 않는다.** API 이미지에는 임베딩 환경(torch·KURE)이 없어서 `rag_index`가 매번 `no_embed_env`로 건너뛴다. 적재는 정상이라 작업은 성공으로 끝난다. 대신 Actions 실행에 'RAG index not rebuilt' 경고와 요약 줄을 남긴다. 직전 인덱스는 계속 검색되지만, 그 뒤 내용이 바뀐 복지 사업의 청크는 게시 지문이 달라 검색에서 빠진다. 바뀐 사업을 옛 내용으로 답하지 않으려는 설계다. 새 인덱스는 작업 PC에서 같은 수집본으로 만들어 올린다.
+- **RAG 인덱스는 갱신 뒤 임베딩 이미지에서 다시 만든다.** API 이미지에는 임베딩 환경(torch·KURE)이 없어서 `daily_refresh`의 `rag_index` 단계는 `no_embed_env`로 건너뛴다(정상). `refresh.sh`는 갱신이 성공하면 이어서 실행 중인 `embedding` 서비스와 같은 이미지·보안 설정(읽기 전용 루트, 메모리 4 GiB, CPU 2)으로 일회성 컨테이너를 띄워 `agetech_data.rag.index`·`rag.export`를 실행하고, API 이미지로 `load_rag_index --apply`(`--verify`면 검증까지)를 실행한다. 글이 바뀐 청크만 임베딩하고 나머지는 직전 벡터를 쓴다(임베딩 캐시, 처음에는 첫 적재 묶음의 `rag_chunk.csv`). 색인 코드는 **배포된 API 이미지의 `agetech_data`**를 `.state/rag-code/`로 꺼내 임베딩 컨테이너의 같은 경로에 읽기 전용으로 덮어 쓴다 — 임베딩 이미지는 손으로 만들어 그때의 코드(2026-11-26)를 품고 있어서, 그대로 쓰면 이후 색인 코드 고침이 반영되지 않는다. 임베딩 이미지는 torch·모델만 대 주므로 다시 만들 필요는 의존 패키지가 바뀔 때뿐이다. 참고로 3,373청크를 처음부터 모두 임베딩하면 CPU 2개로 약 1시간 10분 걸린다(2026-12-03 서버 측정: 43분에 2,176개, 끝까지 고유 벡터 3,368개) — 이 작업의 제한 시간(60분)을 넘으므로 처음부터 다시 만들 일(모델 변경 등)은 정기 갱신 밖에서 한다. 그 측정에서 만든 벡터 캐시는 서버 `data/processed/rag/embed_cache/`에 넣어 두었다. 서버 사용자 권한(`--user`)·`HOME=/tmp`·`HF_HUB_OFFLINE=1`로 실행하고 공공데이터 키는 넘기지 않는다. 결과는 출력의 `RAG index:` 한 줄(`rebuilt` / `not rebuilt (이유)` / `failed (단계)`)로 남고 Actions 요약에 옮겨진다. 갱신 실패·시험 실행이면 RAG를 건너뛰고, `embedding` 서비스가 꺼져 있으면 건너뛰며 경고를 남긴다(적재는 성공). RAG 단계가 실패하면 종료 코드 4로 작업을 실패시킨다 — 직전 인덱스는 활성으로 남고, 그 뒤 내용이 바뀐 복지 사업의 청크만 게시 지문이 달라 검색에서 빠진다(옛 내용으로 답하지 않으려는 설계).
 - 복지 적재가 거부되면 단계 오류에 이유가 그대로 나온다. 예: `Stale detail checkpoint for WLF00001179 ...`는 서버에 그 사업의 더 새 상세가 있다는 뜻이니, 그 상세를 다시 받는다.
 
 

@@ -93,6 +93,8 @@ class VectorCache:
             with tmp.open("w", encoding="utf-8") as f:
                 for sha, v in self.vectors.items():
                     f.write(json.dumps({"sha": sha, "v": base64.b64encode(v.tobytes()).decode()}) + "\n")
+        # 이번 실행에 임베딩이 없으면(append 안 함) 폴더가 아직 없을 수 있다 — 서버처럼 CSV 벡터만 다시 쓸 때
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         _atomic_write(self.path, write)
 
 
@@ -115,14 +117,42 @@ def load_index(index_dir: Path = paths.RAG_INDEX_DIR, verify: bool = True) -> tu
     return manifest, chunks, vectors
 
 
-def _previous(index_dir: Path, model_id: str) -> tuple[dict, dict[str, str], dict[str, object]]:
+def _csv_vectors(index_dir: Path, model_id: str, dim: int) -> dict[str, object]:
+    """DB 적재용 rag_chunk.csv 에 든 벡터 {content_sha256: 벡터} (같은 모델·차원만).
+
+    서버에는 첫 적재 묶음으로 manifest.json·rag_chunk.csv 만 갔다(chunks.jsonl·embeddings.npy 없음).
+    그대로면 서버에서 처음 다시 만들 때 모든 청크를 임베딩하므로, CSV의 벡터(유효숫자 7자리)를 다시 쓴다.
+    """
+    import csv
+
+    import numpy as np
+
+    path = index_dir / "rag_chunk.csv"
+    if not path.is_file():
+        return {}
+    csv.field_size_limit(1 << 30)
+    out: dict[str, object] = {}
+    with path.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            if row.get("embedding_model") != model_id or row["content_sha256"] in out:
+                continue
+            v = np.asarray([float(x) for x in row["embedding"].strip("[]").split(",")], dtype=np.float32)
+            if v.shape == (dim,):
+                out[row["content_sha256"]] = v
+    return out
+
+
+def _previous(index_dir: Path, model_id: str, dim: int | None = None) -> tuple[dict, dict[str, str], dict[str, object]]:
     """직전 인덱스의 (manifest, {chunk_id: sha}, 같은 모델이면 {sha: 벡터})."""
     try:
         manifest, chunks, vectors = load_index(index_dir)
     except (FileNotFoundError, RuntimeError, KeyError, ValueError) as e:
         if not isinstance(e, FileNotFoundError):
             log.warning("직전 인덱스를 쓸 수 없음(%s) — 변경 목록은 전부 추가로 계산", e)
-        return {}, {}, {}
+        reused = _csv_vectors(index_dir, model_id, dim) if dim else {}
+        if reused:
+            log.info("직전 청크 파일 없이 rag_chunk.csv 의 벡터 %d개를 다시 씀", len(reused))
+        return {}, {}, reused
     ids = {c["chunk_id"]: row_sha256(c) for c in chunks}
     if manifest.get("model_id") != model_id:
         log.info("직전 인덱스 모델(%s)이 달라 벡터는 다시 만듦", manifest.get("model_id"))
@@ -197,7 +227,7 @@ def build_index(welfare_payload: dict | None, recipe_payload: dict | None, embed
 
     t0 = time.perf_counter()
     chunks = build_chunks(welfare_payload, recipe_payload, max_chars, seasonal=seasonal)
-    prev_manifest, prev_ids, prev_vecs = _previous(index_dir, embedder.model_id)
+    prev_manifest, prev_ids, prev_vecs = _previous(index_dir, embedder.model_id, embedder.dim)
     changes = diff_chunks(prev_ids, chunks)
     unchanged = (prev_vecs and prev_manifest.get("index_version")
                  and not (changes["added"] or changes["changed"] or changes["removed"]))

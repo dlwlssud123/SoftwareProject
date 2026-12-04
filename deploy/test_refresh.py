@@ -11,8 +11,15 @@ KEYS = ("FOODSAFETY_API_KEY", "DATA_GO_KR_SERVICE_KEY", "WELFARE_API_KEY")
 STUB_DOCKER = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$DOCKER_LOG"
 case "$*" in
+  *" --rag-preflight "*) exit "${PREFLIGHT_EXIT:-0}" ;;
   *" ps --quiet db") echo db-container ;;
+  *" ps --status running --quiet embedding") [[ -n "${EMBED_RUNNING:-}" ]] && echo embed-container ;;
+  *" tar -C /opt/valueflow/src/data -cf - agetech_data") tar -C "$STUB_SRC" -cf - agetech_data ;;
 esac
+if [[ -n "${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then
+  exit 1
+fi
+exit 0
 """
 
 
@@ -28,11 +35,24 @@ def compose_available() -> bool:
     "needs bash and flock (Linux server tools)",
 )
 class RefreshScriptTest(unittest.TestCase):
-    def run_refresh(self, base: Path, root: Path, *args: str):
+    def test_unready_inputs_never_replace_the_active_rag_index(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            result = self.run_refresh(
+                base, root, "--welfare-only", EMBED_RUNNING="1", PREFLIGHT_EXIT="3"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("RAG index: not rebuilt (inputs not ready)", result.stdout)
+            self.assertFalse(self.lines(base, "agetech_data.rag.index"))
+            self.assertFalse(self.lines(base, "load_rag_index"))
+
+    def run_refresh(self, base: Path, root: Path, *args: str, **extra: str):
         env = {
             **os.environ,
             "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
             "DOCKER_LOG": str(base / "docker.log"),
+            "STUB_SRC": str(base / "src"),
+            **extra,
         }
         return subprocess.run(
             ["bash", str(DEPLOY / "refresh.sh"), str(root), *args],
@@ -40,6 +60,124 @@ class RefreshScriptTest(unittest.TestCase):
             capture_output=True,
             text=True,
         )
+
+    @staticmethod
+    def lines(base: Path, needle: str) -> list[str]:
+        log = base / "docker.log"
+        text = log.read_text() if log.exists() else ""
+        return [line for line in text.splitlines() if needle in line]
+
+    def deployment(self, temporary: str) -> tuple[Path, Path]:
+        base = Path(temporary).resolve()
+        root = base / "deploy"
+        root.mkdir()
+        (root / ".env").write_text("POSTGRES_PASSWORD=x\n")
+        (root / "compose.yaml").write_text("services: {}\n")
+        shutil.copy(DEPLOY / "refresh.compose.yaml", root / "refresh.compose.yaml")
+        (base / "bin").mkdir()
+        (base / "bin/docker").write_text(STUB_DOCKER)
+        (base / "bin/docker").chmod(0o755)
+        # the data package inside the API image (copied out for the embedding container)
+        (base / "src/agetech_data").mkdir(parents=True)
+        (base / "src/agetech_data/__init__.py").write_text("")
+        return base, root
+
+    def test_rag_index_is_built_in_embedding_image_and_loaded_from_api(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            result = self.run_refresh(
+                base, root, "--welfare-only", "--verify", EMBED_RUNNING="1"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("RAG index: rebuilt", result.stdout)
+            log = (base / "docker.log").read_text().splitlines()
+            refresh = next(i for i, line in enumerate(log) if "daily_refresh" in line)
+            steps = [line for line in log[refresh + 1 :] if " run " in line]
+            self.assertEqual(len(steps), 6)
+            preflight, copy, index, export, load, verify = steps
+            self.assertIn("daily_refresh --rag-preflight --not-before", preflight)
+            # the API image's data package (current main), not the one baked into the embedding image
+            self.assertTrue(
+                copy.endswith("api tar -C /opt/valueflow/src/data -cf - agetech_data")
+            )
+            self.assertTrue(
+                (root / ".state/rag-code/agetech_data/__init__.py").is_file()
+            )
+            for line in (index, export):
+                self.assertIn(f"--file {root}/compose.yaml --profile rag run", line)
+                self.assertIn("--env HOME=/tmp --env HF_HUB_OFFLINE=1", line)
+                self.assertIn(
+                    f"--volume {root}/data:/opt/valueflow/data:rw "
+                    f"--volume {root}/.state/rag-code/agetech_data:"
+                    "/opt/valueflow/src/data/agetech_data:ro embedding",
+                    line,
+                )
+                # the embedding container gets no public-data keys or refresh override
+                self.assertNotIn("refresh.compose.yaml", line)
+            self.assertTrue(
+                index.endswith(
+                    "embedding python -m agetech_data.rag.index --threads 2 --batch-size 8"
+                )
+            )
+            self.assertTrue(
+                export.endswith("embedding python -m agetech_data.rag.export")
+            )
+            self.assertTrue(
+                load.endswith("api python -m app.jobs.load_rag_index --apply")
+            )
+            self.assertTrue(
+                verify.endswith("api python -m app.jobs.load_rag_index --verify")
+            )
+
+            (base / "docker.log").unlink()
+            result = self.run_refresh(base, root, "--welfare-only", EMBED_RUNNING="1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(self.lines(base, "load_rag_index --verify"))
+
+    def test_rag_index_is_skipped_or_reported_when_it_cannot_run(self):
+        cases = [
+            # (arguments, extra environment, exit code, RAG line)
+            (
+                ("--dry-run",),
+                {"EMBED_RUNNING": "1"},
+                0,
+                "RAG index: not rebuilt (dry run)",
+            ),
+            (
+                ("--welfare-only",),
+                {"EMBED_RUNNING": "1", "FAIL_ON": "daily_refresh"},
+                1,
+                "RAG index: not rebuilt (refresh failed with exit 1)",
+            ),
+            (
+                ("--welfare-only",),
+                {},
+                0,
+                "RAG index: not rebuilt (embedding service is not running)",
+            ),
+            (
+                ("--welfare-only",),
+                {"EMBED_RUNNING": "1", "FAIL_ON": "tar -C /opt/valueflow/src/data"},
+                4,
+                "RAG index: failed (copy_code)",
+            ),
+            (
+                ("--welfare-only",),
+                {"EMBED_RUNNING": "1", "FAIL_ON": "agetech_data.rag.index"},
+                4,
+                "RAG index: failed (rag_index)",
+            ),
+        ]
+        for args, extra, code, line in cases:
+            with (
+                self.subTest(args=args, extra=extra),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                base, root = self.deployment(temporary)
+                result = self.run_refresh(base, root, *args, **extra)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn(line, result.stdout)
+                self.assertFalse(self.lines(base, "load_rag_index"))
 
     def test_override_carries_keys_only_for_the_refresh_container(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -55,14 +193,14 @@ class RefreshScriptTest(unittest.TestCase):
             result = self.run_refresh(base, root, "--welfare-only", "--verify")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("refresh.compose.yaml not found", result.stderr)
-            run = (base / "docker.log").read_text().splitlines()[-1]
+            run = self.lines(base, "daily_refresh")[-1]
             self.assertNotIn("refresh.compose.yaml", run)
 
             shutil.copy(DEPLOY / "refresh.compose.yaml", root / "refresh.compose.yaml")
             result = self.run_refresh(base, root, "--welfare-only", "--verify")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("not found", result.stderr)
-            run = (base / "docker.log").read_text().splitlines()[-1]
+            run = self.lines(base, "daily_refresh")[-1]
             self.assertIn(
                 f"--file {root}/compose.yaml --file {root}/refresh.compose.yaml run",
                 run,
