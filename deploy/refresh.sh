@@ -44,6 +44,37 @@ db_container=$("${compose[@]}" ps --quiet db)
   exit 1
 }
 
+# EPIS is deliberately imported without running the general daily_refresh job:
+# that job reimports every source even when only one source was collected.
+if [[ "${1:-}" == "--epis-only" ]]; then
+  [[ $# == 1 ]] || { echo 'The --epis-only mode does not accept other arguments.' >&2; exit 2; }
+  [[ -f "$root/refresh.compose.yaml" ]] || {
+    echo "refresh.compose.yaml not found: EPIS API keys are not passed." >&2
+    exit 1
+  }
+  owner=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$db_container")
+  [[ "$owner" == "$root" ]] || { echo 'Database belongs to another deployment directory.' >&2; exit 1; }
+
+  mkdir -p -- "$root/backups"
+  backup="$root/backups/before-epis-recipes-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
+  "${compose[@]}" exec -T db sh -eu -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner' > "$backup.pending"
+  [[ -s "$backup.pending" ]] || { echo 'Database backup is empty; EPIS import stopped.' >&2; exit 1; }
+  mv -- "$backup.pending" "$backup"
+  echo "Database backup: $backup"
+
+  # Keep the approved source keys inside the one-off refresh container only.
+  epis_run=("${compose[@]}" run --rm --no-deps -T
+    --user "$(id -u):$(id -g)"
+    --volume "$root/data:/opt/valueflow/data:rw"
+    api)
+  "${epis_run[@]}" python -m agetech_data.refresh --source epis_recipes
+  "${epis_run[@]}" python -m app.jobs.import_epis_recipes --apply
+  "${epis_run[@]}" python -m app.jobs.import_epis_recipes --verify
+  echo 'EPIS import: applied and verified'
+  echo 'RAG index: not rebuilt (EPIS is not a RAG source)'
+  exit 0
+fi
+
 # Run daily_refresh in a one-off API container
 # -T ensures non-interactive execution for cron / CI
 api_run=("${compose[@]}" run --rm --no-deps -T

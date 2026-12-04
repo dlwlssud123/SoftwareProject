@@ -213,7 +213,7 @@ bash deploy/test-release.sh valueflow-backend:ci "$(git rev-parse HEAD)"
 - **복지 매일 갱신**: 화~일 03:00 KST (`--welfare-only --verify`)
 - **레시피·영양 주간 갱신**: 월 03:00 KST (`--verify`)
 - **예약 방식**:
-  1. **GitHub Actions 스케줄러 (`.github/workflows/data-refresh.yml`)**: 18:17 UTC(다음 날 03:17 KST)에 기업 서버로 SSH 연결해 `refresh.sh`를 호출한다. 일요일 항목(`17 18 * * 0`)이 주간 전체, 월~토 항목(`17 18 * * 1-6`)이 복지만이다. 모드는 시작 시각의 요일이 아니라 실행된 예약 항목으로 정한다. GitHub 예약은 몇 시간 늦게 시작하거나 빠질 수 있기 때문이다(2026-11-26 7.5시간, 2026-12-02 21시간 늦게 시작, 11/30~12/01 한 번 빠짐). 부하가 몰리는 정각을 피해 17분에 둔다. `workflow_dispatch`로 즉시 수동 실행도 할 수 있다. EPIS는 예약 기본값에 포함하지 않으며, 승인된 서버 `.env` 키를 준비한 뒤 수동 `epis_only` 모드로 수집·검증·적재한다. 실행이 실패하면 저장소 이슈 '정기 데이터 갱신 실패'를 열거나(열려 있으면 댓글) 데이터 담당에게 배정한다 — 예약 실행 실패 메일은 cron 줄을 마지막으로 고친 사람에게만 가기 때문이다. 담당자는 저장소 변수 `DATA_REFRESH_ALERT_ASSIGNEES`(쉼표 구분)로 바꾼다.
+  1. **GitHub Actions 스케줄러 (`.github/workflows/data-refresh.yml`)**: 18:17 UTC(다음 날 03:17 KST)에 기업 서버로 SSH 연결해 `refresh.sh`를 호출한다. 일요일 항목(`17 18 * * 0`)이 주간 전체, 월~토 항목(`17 18 * * 1-6`)이 복지만이다. 모드는 시작 시각의 요일이 아니라 실행된 예약 항목으로 정한다. GitHub 예약은 몇 시간 늦게 시작하거나 빠질 수 있기 때문이다(2026-11-26 7.5시간, 2026-12-02 21시간 늦게 시작, 11/30~12/01 한 번 빠짐). 부하가 몰리는 정각을 피해 17분에 둔다. `workflow_dispatch`로 즉시 수동 실행도 할 수 있다. EPIS는 예약 기본값에 포함하지 않으며, 승인된 서버 `.env` 키를 준비한 뒤 수동 `epis_only` 모드로 DB 백업 후 해당 소스만 수집·적재·검증한다. 이 모드는 다른 공개 데이터 import와 RAG 재색인을 실행하지 않는다. 실행이 실패하면 저장소 이슈 '정기 데이터 갱신 실패'를 열거나(열려 있으면 댓글) 데이터 담당에게 배정한다 — 예약 실행 실패 메일은 cron 줄을 마지막으로 고친 사람에게만 가기 때문이다. 담당자는 저장소 변수 `DATA_REFRESH_ALERT_ASSIGNEES`(쉼표 구분)로 바꾼다.
   2. **서버 crontab 등록** (KST 시간대 서버 기준). Actions 예약과 함께 켜지 않는다. 같은 잠금을 쓰므로 늦게 온 쪽은 건너뛴다.
      ```cron
      0 3 * * 1 /home/kapje90/Documents/ValueFlow/refresh.sh --verify >> /home/kapje90/Documents/ValueFlow/data/processed/cron.log 2>&1

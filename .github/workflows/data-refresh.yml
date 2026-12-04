@@ -71,7 +71,7 @@ jobs:
               refresh_args="--verify"
               ;;
             epis_only)
-              refresh_args="--source epis_recipes --verify"
+              refresh_args="--epis-only"
               ;;
             dry_run)
               refresh_args="--dry-run"
