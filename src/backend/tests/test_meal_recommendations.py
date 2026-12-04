@@ -252,7 +252,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
     rows = [
         ("1", "쌀죽", "쌀 100g, 물 200ml", "밥"),
         ("2", "우유죽", "우유 100ml, 쌀 100g", "밥"),
-        ("3", "두부구이", "두부 100g", "반찬"),
+        ("3", "두부덮밥", "두부 100g, 쌀 100g", "밥"),
         ("4", "오이볶음", "오이 100g", "반찬"),
         ("5", "당근밥", "당근 100g", "밥"),
         ("6", "쌀 죽", "쌀 100g, 물 200ml", "밥"),
@@ -454,7 +454,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         first_choice = first["items"][0]
         assert first_choice["item"]["recipe_id"] == "3"
         assert "좋아하는 재료 두부가 들어 있어요." in first_choice["reasons"]
-        assert "밥과 함께 드실 수 있는 메뉴예요." in first_choice["reasons"]
+        assert "익숙한 가정식 메뉴를 우선 골랐어요." in first_choice["reasons"]
         assert first_choice["matched_preferences"] == ["simple_cooking"]
         assert not any("간단한 한 끼 조건" in warning for warning in first["warnings"])
         excluded = client.post(
