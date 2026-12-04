@@ -6,6 +6,8 @@
 
 세 API에 각각 활용승인이 필요하다. 인증키는 루트 `.env` 또는 실행 환경에 설정하며 명령행 인자나 버전 관리 파일에 넣지 않는다.
 
+운영 서버 갱신 컨테이너는 서버 `.env`의 `MAFRA_API_KEY`와 선택적인 상세 API별 키를 사용한다. 값은 서버 `.env`에 별도로 설정하며 API 컨테이너의 상시 환경에는 전달하지 않는다. PR 배포 후 GitHub Actions `Public Data Refresh`를 `workflow_dispatch`로 실행해 `epis_only`를 고르면 이 소스만 수집·검증·적재한다. 기본 예약 실행에는 EPIS가 포함되지 않는다.
+
 - 기본정보: `MAFRA_API_KEY`, 서비스 `Grid_20150827000000000226_1`
 - 재료: `MAFRA_INGREDIENT_API_KEY` 또는 기본 키, 서비스 `Grid_20150827000000000227_1`
 - 조리과정: `MAFRA_STEPS_API_KEY` 또는 기본 키, 서비스 `Grid_20150827000000000228_1`
@@ -43,7 +45,7 @@ DB 출처는 `epis:TI_RECIPE`, 공개 ID는 `epis:123`이다. 기존 숫자 ID `
 
 ## 정기 갱신
 
-기존 기본 자동갱신 대상은 바꾸지 않는다. 승인·실데이터 검토 후 운영 설정에서 기존 소스 목록에 `epis_recipes`를 명시해야 활성화된다. 예:
+기존 기본 자동갱신 대상은 바꾸지 않는다. 승인·실데이터 검토 후 수동 실행에서 `epis_recipes`를 명시하거나 운영 설정의 기존 소스 목록에 추가해야 갱신된다. 예:
 
 ```powershell
 uv run --locked python -m app.jobs.daily_refresh --source recipes nutrition welfare_central welfare_local meal_facilities seasonal_foods epis_recipes --verify
