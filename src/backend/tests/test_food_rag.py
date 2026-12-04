@@ -1,7 +1,9 @@
+import copy
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
-from agetech_data.rag.search import Hit
+from agetech_data.rag.search import Hit, format_context
 
 from app.core.errors import AppError
 from app.schemas.welfare_chat import WelfareGroundedAnswer
@@ -104,3 +106,42 @@ def test_provider_errors_surface_without_a_second_model_call(food, monkeypatch):
     with pytest.raises(AppError):
         food_rag.answer(Mock(), "고등어 요리")
     plain.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["hidden", "content", "title", "source_url", "source_checked_at", "index_version"],
+)
+def test_source_change_during_model_call_never_returns_old_answer(
+    food, monkeypatch, change
+):
+    before = [hit(1, 0.62)]
+    after = copy.deepcopy(before)
+    if change == "hidden":
+        after = []
+    else:
+        after[0].chunk[change] = "changed"
+    retrieval = Mock(side_effect=[before, after])
+    monkeypatch.setattr(food_rag, "retrieve", retrieval)
+    food["answer"] = WelfareGroundedAnswer(answer="고등어된장구이 [1].", citations=[1])
+    with pytest.raises(AppError) as error:
+        food_rag.answer(Mock(), "고등어 요리")
+    assert error.value.code == "RAG_SOURCES_CHANGED"
+    assert retrieval.call_count == 2
+    food["call"].assert_called_once()
+
+
+def test_food_retrieval_normalizes_postgres_timestamp_for_prompt():
+    db = Mock()
+    db.execute.return_value.mappings.return_value.one_or_none.return_value = {
+        "index_version": "test-index",
+        "embedding_model": food_rag.MODEL_ID,
+    }
+    chunk = dict(
+        hit(1, 0.62).chunk,
+        similarity=0.62,
+        source_checked_at=datetime(2026, 12, 4, tzinfo=UTC),
+    )
+    db.execute.return_value.mappings.return_value.all.return_value = [chunk]
+    hits = food_rag.retrieve(db, [0.0] * 1024)
+    assert "확인 2026-12-04" in format_context(hits)

@@ -36,7 +36,7 @@ def retrieve(db, vector) -> list[Hit]:
         version = (
             db.execute(
                 text(
-                    "SELECT embedding_model FROM rag_index_version WHERE status = 'active'"
+                    "SELECT index_version, embedding_model FROM rag_index_version WHERE status = 'active'"
                 )
             )
             .mappings()
@@ -62,10 +62,18 @@ def retrieve(db, vector) -> list[Hit]:
     except SQLAlchemyError:
         db.rollback()
         return []
-    return [
-        Hit(rank, round(max(-1, min(1, float(row["similarity"]))), 4), dict(row))
-        for rank, row in enumerate(rows, 1)
-    ]
+    hits = []
+    for rank, row in enumerate(rows, 1):
+        chunk = dict(row)
+        checked = chunk["source_checked_at"]
+        chunk["source_checked_at"] = (
+            checked.isoformat() if checked is not None else None
+        )
+        chunk["index_version"] = version["index_version"]
+        hits.append(
+            Hit(rank, round(max(-1, min(1, float(row["similarity"]))), 4), chunk)
+        )
+    return hits
 
 
 def answer(db, message) -> ChatResult | None:
@@ -78,10 +86,16 @@ def answer(db, message) -> ChatResult | None:
     if evidence_status(hits) != "ok":
         return None
     context = format_context(hits)
+    # Freeze all evidence, including its active index, before releasing the read transaction.
+    signature = [(h.rank, dict(h.chunk)) for h in hits]
     db.commit()  # release the read transaction while the model responds
     generated = nvidia_ai.food_chat(
         message, context
     )  # provider errors surface as before
+    current = retrieve(db, vector)
+    if [(h.rank, h.chunk) for h in current] != signature:
+        # Never reuse a model answer after a source was hidden, revised or re-indexed.
+        raise rag_embedding.unavailable("RAG_SOURCES_CHANGED")
     shown = shown_numbers(generated.answer)
     selected = [h for h in hits if h.rank in shown]
     has_url = re.search(r"https?://|www\.", generated.answer, re.I) is not None
