@@ -11,6 +11,7 @@ KEYS = ("FOODSAFETY_API_KEY", "DATA_GO_KR_SERVICE_KEY", "WELFARE_API_KEY")
 STUB_DOCKER = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$DOCKER_LOG"
 case "$*" in
+  *" --rag-preflight "*) exit "${PREFLIGHT_EXIT:-0}" ;;
   *" ps --quiet db") echo db-container ;;
   *" ps --status running --quiet embedding") [[ -n "${EMBED_RUNNING:-}" ]] && echo embed-container ;;
   *" tar -C /opt/valueflow/src/data -cf - agetech_data") tar -C "$STUB_SRC" -cf - agetech_data ;;
@@ -34,6 +35,17 @@ def compose_available() -> bool:
     "needs bash and flock (Linux server tools)",
 )
 class RefreshScriptTest(unittest.TestCase):
+    def test_unready_inputs_never_replace_the_active_rag_index(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            result = self.run_refresh(
+                base, root, "--welfare-only", EMBED_RUNNING="1", PREFLIGHT_EXIT="3"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("RAG index: not rebuilt (inputs not ready)", result.stdout)
+            self.assertFalse(self.lines(base, "agetech_data.rag.index"))
+            self.assertFalse(self.lines(base, "load_rag_index"))
+
     def run_refresh(self, base: Path, root: Path, *args: str, **extra: str):
         env = {
             **os.environ,
@@ -81,8 +93,9 @@ class RefreshScriptTest(unittest.TestCase):
             log = (base / "docker.log").read_text().splitlines()
             refresh = next(i for i, line in enumerate(log) if "daily_refresh" in line)
             steps = [line for line in log[refresh + 1 :] if " run " in line]
-            self.assertEqual(len(steps), 5)
-            copy, index, export, load, verify = steps
+            self.assertEqual(len(steps), 6)
+            preflight, copy, index, export, load, verify = steps
+            self.assertIn("daily_refresh --rag-preflight --not-before", preflight)
             # the API image's data package (current main), not the one baked into the embedding image
             self.assertTrue(
                 copy.endswith("api tar -C /opt/valueflow/src/data -cf - agetech_data")

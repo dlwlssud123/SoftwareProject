@@ -103,6 +103,8 @@ jobs:
           if [[ "$rag_note" == "not rebuilt (embedding service is not running)" ]]; then
             # The job still succeeds: imports are fine, only the search index is not rebuilt.
             echo "::warning title=RAG index not rebuilt::The embedding service is not running, so the search index was not rebuilt. Welfare services that changed drop out of RAG search until a new index is loaded (deploy/README.md)."
+          elif [[ "$rag_note" == "not rebuilt (inputs not ready)" ]]; then
+            echo "::warning title=RAG index not rebuilt::Current refresh prerequisites or complete source inputs are missing; the previous active index was preserved. Check the preflight reason in the refresh log."
           fi
           printf '### Data Refresh\nMode: %s\nArguments: %s\nExit code: %s\nRAG index: %s\n' "$selected_mode" "$refresh_args" "$status" "$rag_note" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"

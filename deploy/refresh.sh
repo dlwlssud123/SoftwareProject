@@ -51,6 +51,7 @@ api_run=("${compose[@]}" run --rm --no-deps -T
   --volume "$root/data:/opt/valueflow/data:rw"
   api)
 status=0
+refresh_started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 "${api_run[@]}" python -m app.jobs.daily_refresh "$@" || status=$?
 
 # RAG search index. The API image has no embedding model, so daily_refresh skips its rag_index step
@@ -78,6 +79,15 @@ rag_compose=(docker compose --project-name "$project" --project-directory "$root
 if [[ -z "$("${rag_compose[@]}" ps --status running --quiet embedding)" ]]; then
   echo "RAG index: not rebuilt (embedding service is not running)"
   exit 0
+fi
+preflight=0
+"${api_run[@]}" python -m app.jobs.daily_refresh --rag-preflight --not-before "$refresh_started" || preflight=$?
+if (( preflight == 3 )); then
+  echo "RAG index: not rebuilt (inputs not ready)"
+  exit 0
+elif (( preflight != 0 )); then
+  echo "RAG index: failed (input preflight)"
+  exit 4
 fi
 # The embedding image is built by hand and keeps the agetech_data it was built with (2026-11-26).
 # Index with the data package of the deployed API image (current main) instead, mounted read-only
