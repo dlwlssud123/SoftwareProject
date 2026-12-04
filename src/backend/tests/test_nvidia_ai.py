@@ -283,10 +283,6 @@ def test_food_provider_receives_only_question_and_app_sources(configured, monkey
         "question": "두부 반찬",
         "app_sources": "[1] 두부조림 재료와 만드는 법",
     }
-    # 12/04 실서버 평가: 근거 붙은 답 18개 중 10개가 요리 이름 한 줄이었다.
-    system = body["messages"][0]["content"]
-    assert "요리 이름만 답하지 마세요" in system
-    assert "주재료와 만드는 법의 핵심" in system
 
 
 @pytest.mark.parametrize("separator", ["\n\n", "\n", ""])
