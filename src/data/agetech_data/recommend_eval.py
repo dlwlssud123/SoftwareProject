@@ -200,15 +200,18 @@ def pool_stats(recipes: list[dict]) -> dict:
         }
 
     dens = [(r.get("computed_nutrition") or {}).get("density") or {} for r in recipes]
-    return {
+    stats = {
         "recipes": len(recipes),
         "sodium_mg_per_1000kcal": med(d.get("sodium_mg_per_1000kcal") for d in dens),
         "carbohydrate_energy_pct": med(d.get("carbohydrate_energy_pct") for d in dens),
         "source_sodium_mg_per_1000kcal": med(
             _source_sodium_density(r.get("nutrition") or {}) for r in recipes
         ),
-        "recipe_id": med(int(r["recipe_id"]) for r in recipes),
     }
+    # Legacy sequence numbers have meaning only within the original data source.
+    if recipes and all(r["recipe_id"].isdecimal() for r in recipes):
+        stats["recipe_id"] = med(int(r["recipe_id"]) for r in recipes)
+    return stats
 
 
 def _squash(text: str | None) -> str:
@@ -381,6 +384,7 @@ def check_run(run: dict, pool: dict) -> dict:
 def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
     c: Counter = Counter()
     dens = it.get("density") or {}
+    rules_number = _rules_number(run.get("rules_version"))
 
     def verdict(kind: str, ok: bool, why: str):
         c[(kind, ok)] += 1
@@ -389,12 +393,16 @@ def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
 
     for reason in it["reasons"]:
         if REASON_SODIUM in reason:
+            if rules_number >= 7:
+                continue  # The catalog median no longer matches the eligible pool.
             v, m = (
                 dens.get("sodium_mg_per_1000kcal"),
                 pool["sodium_mg_per_1000kcal"]["median"],
             )
             verdict("나트륨 적은 편", v is not None and v < m, f"{v} ≥ 중앙 {m}")
         elif REASON_CARB in reason:
+            if rules_number >= 7:
+                continue
             v, m = (
                 dens.get("carbohydrate_energy_pct"),
                 pool["carbohydrate_energy_pct"]["median"],
@@ -412,6 +420,8 @@ def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
                 f"{liked} 재료 목록에 없음",
             )
         elif "식사 시간에 맞는 메뉴 유형" in reason:
+            if rules_number >= 7:
+                continue  # The historical source categories lack the new dish roles.
             verdict(
                 "식사 시간 유형",
                 it["category"] in TIME_CATEGORIES[run["meal_time"]],
@@ -419,9 +429,13 @@ def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
             )
         elif reason.startswith("재료 ") and "단계예요" in reason:
             want = f"재료 {it['n_ingredients']}가지, 조리 {it['n_steps']}단계예요."
+            max_ingredients, max_steps = (10, 6) if rules_number >= 8 else (6, 4)
             verdict(
                 "재료·단계 수",
-                reason == want and it["n_ingredients"] <= 6 and it["n_steps"] <= 4,
+                reason == want
+                and 1 <= it["n_ingredients"] <= max_ingredients
+                and 1 <= it["n_steps"] <= max_steps
+                and (rules_number < 8 or not it["missing_step_nos"]),
                 reason,
             )
         elif "이달의 식재료" in reason:
@@ -541,6 +555,7 @@ def render(
     )
     w("")
     versions = sorted({r.get("rules_version") for r in runs if r.get("rules_version")})
+    updated_meal_rules = any(_rules_number(v) >= 7 for v in versions)
     w("| 항목 | 값 |")
     w("|---|---|")
     w(
@@ -591,9 +606,8 @@ def render(
             + " |"
         )
     w(f"| 추천 이유 일치(검사할 수 있는 이유 문장) | {_pct(reason_ok, reason_all)} |")
-    w(
-        f"| 끼니에 맞는 메뉴 유형 | {_pct(sum(c['time_fit'] for c in checks.values()), len(items))} |"
-    )
+    time_label = "기존 원천 메뉴 유형 기준과 일치" if updated_meal_rules else "끼니에 맞는 메뉴 유형"
+    w(f"| {time_label} | {_pct(sum(c['time_fit'] for c in checks.values()), len(items))} |")
     w(
         f"| 한 번의 추천(5개) 안 메뉴 유형 가짓수 | 중앙 {statistics.median(c['categories'] for c in checks.values())} "
         f"(최소 {min(c['categories'] for c in checks.values())}) |"
@@ -601,7 +615,7 @@ def render(
     w(
         f"| 서로 다른 레시피 | {len({i['recipe_id'] for i in items})}개 / 추천 {len(items)}개 |"
     )
-    if pool.get("recipe_id"):
+    if pool.get("recipe_id") and items and all(i["recipe_id"].isdecimal() for i in items):
         ids = [int(i["recipe_id"]) for i in items]
         w(
             f"| 추천된 레시피 번호 | 중앙 {statistics.median(ids):g}, 최대 {max(ids)} "
@@ -743,11 +757,19 @@ def render(
         "- 추천은 규칙(점수)으로 고른다. '최근 추천 상위 3개'(2일)와 이달의 식재료(월), 최근 식사 기록(7일)이 점수에 "
         "들어가 같은 이용자·날짜에 따라 달라진다. 시나리오마다 새 게스트라 식사 기록·이전 추천은 없다."
     )
-    w(
-        "- 점수가 같으면 `meal-rules-6`부터 이용자·날짜·끼니로 섞은 순서(해시)로 고른다(그 전 규칙은 레시피 번호 작은 순). "
-        "같은 이용자·같은 날·같은 끼니면 같은 결과지만, 다시 수집하면 게스트가 바뀌어 메뉴는 달라진다 — 수치(위반·이유 "
-        "일치·다양성)를 비교한다."
-    )
+    if updated_meal_rules:
+        w("- 동점 메뉴의 순서는 요청마다 달라질 수 있다.")
+        w(
+            "- 최신 규칙의 건강 기준은 끼니별 적합 후보마다 달라진다. "
+            "건강 이유와 메뉴 유형 이유는 자동 일치율에서 제외했다. "
+            "간단한 조리는 표시된 재료와 단계 수를 확인하며 조리 난이도는 직접 확인해야 한다."
+        )
+    else:
+        w(
+            "- 점수가 같으면 `meal-rules-6`부터 이용자·날짜·끼니로 섞은 순서(해시)로 고른다(그 전 규칙은 레시피 번호 작은 순). "
+            "같은 이용자·같은 날·같은 끼니면 같은 결과지만, 다시 수집하면 게스트가 바뀌어 메뉴는 달라진다 — 수치(위반·이유 "
+            "일치·다양성)를 비교한다."
+        )
     w(
         "- 알레르기 판정은 재료 이름 기준이다(`allergens.basis`). 가공품 속 성분까지 보증하지 않으며 앱도 원문 확인을 안내한다."
     )
