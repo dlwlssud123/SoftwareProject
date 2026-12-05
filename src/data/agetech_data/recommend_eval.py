@@ -392,17 +392,15 @@ def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
             bad.append(f"{it['name']}: {kind} — {why}")
 
     for reason in it["reasons"]:
+        # 건강 이유는 판본과 상관없이 게시 레시피 전체 중앙값과 맞춘다 — 이용자에게는 '적은 편'으로만 보이므로.
+        # meal-rules-7~9는 서버가 그 끼니 후보의 중앙값과 비교해 여기서 어긋남으로 나온다(meal-rules-10에서 되돌림).
         if REASON_SODIUM in reason:
-            if rules_number >= 7:
-                continue  # The catalog median no longer matches the eligible pool.
             v, m = (
                 dens.get("sodium_mg_per_1000kcal"),
                 pool["sodium_mg_per_1000kcal"]["median"],
             )
             verdict("나트륨 적은 편", v is not None and v < m, f"{v} ≥ 중앙 {m}")
         elif REASON_CARB in reason:
-            if rules_number >= 7:
-                continue
             v, m = (
                 dens.get("carbohydrate_energy_pct"),
                 pool["carbohydrate_energy_pct"]["median"],
@@ -606,8 +604,14 @@ def render(
             + " |"
         )
     w(f"| 추천 이유 일치(검사할 수 있는 이유 문장) | {_pct(reason_ok, reason_all)} |")
-    time_label = "기존 원천 메뉴 유형 기준과 일치" if updated_meal_rules else "끼니에 맞는 메뉴 유형"
-    w(f"| {time_label} | {_pct(sum(c['time_fit'] for c in checks.values()), len(items))} |")
+    time_label = (
+        "기존 원천 메뉴 유형 기준과 일치"
+        if updated_meal_rules
+        else "끼니에 맞는 메뉴 유형"
+    )
+    w(
+        f"| {time_label} | {_pct(sum(c['time_fit'] for c in checks.values()), len(items))} |"
+    )
     w(
         f"| 한 번의 추천(5개) 안 메뉴 유형 가짓수 | 중앙 {statistics.median(c['categories'] for c in checks.values())} "
         f"(최소 {min(c['categories'] for c in checks.values())}) |"
@@ -615,7 +619,11 @@ def render(
     w(
         f"| 서로 다른 레시피 | {len({i['recipe_id'] for i in items})}개 / 추천 {len(items)}개 |"
     )
-    if pool.get("recipe_id") and items and all(i["recipe_id"].isdecimal() for i in items):
+    if (
+        pool.get("recipe_id")
+        and items
+        and all(i["recipe_id"].isdecimal() for i in items)
+    ):
         ids = [int(i["recipe_id"]) for i in items]
         w(
             f"| 추천된 레시피 번호 | 중앙 {statistics.median(ids):g}, 최대 {max(ids)} "
@@ -760,8 +768,10 @@ def render(
     if updated_meal_rules:
         w("- 동점 메뉴의 순서는 요청마다 달라질 수 있다.")
         w(
-            "- 최신 규칙의 건강 기준은 끼니별 적합 후보마다 달라진다. "
-            "건강 이유와 메뉴 유형 이유는 자동 일치율에서 제외했다. "
+            "- 건강 이유('적은 편'·'낮은 편')는 게시 레시피 전체 중앙값과 맞춘다. `meal-rules-7`~`9`는 서버가 그 끼니 "
+            "후보의 중앙값과 비교해, 후보가 후식뿐인 간식처럼 한쪽으로 쏠린 끼니에서는 전체 기준으로 높은 메뉴에도 "
+            "이유가 붙었다(`meal-rules-10`에서 전체 기준으로 되돌림). "
+            "메뉴 유형 이유는 새 규칙의 메뉴 역할이 원천 분류에 없어 자동 일치율에서 제외했다. "
             "간단한 조리는 표시된 재료와 단계 수를 확인하며 조리 난이도는 직접 확인해야 한다."
         )
     else:
