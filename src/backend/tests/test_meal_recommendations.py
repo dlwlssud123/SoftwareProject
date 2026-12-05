@@ -270,7 +270,7 @@ def test_health_reason_line_is_all_published_recipes_not_the_meal_candidates():
     assert low_carb(ranked) == {"4"}
 
 
-def _computed_row(db, source_id, sodium_per_1000kcal):
+def _computed_row(db, source_id, sodium_per_1000kcal, carbohydrate_pct=None):
     recipe, revision = db.execute(
         select(Recipe, RecipeRevision)
         .join(RecipeRevision, Recipe.active_revision_id == RecipeRevision.id)
@@ -287,6 +287,9 @@ def _computed_row(db, source_id, sodium_per_1000kcal):
             items=1,
             items_used=1,
             sodium_mg_per_1000kcal=Decimal(sodium_per_1000kcal),
+            carbohydrate_energy_pct=(
+                None if carbohydrate_pct is None else Decimal(carbohydrate_pct)
+            ),
             mapper_version="test",
             ingredient_map_sha256="0" * 64,
             mapping_sha256="0" * 64,
@@ -626,3 +629,57 @@ def _log_food(db, user_id, food, *, days_ago):
             calculation_version="test",
         )
     )
+
+
+def test_api_health_line_is_every_published_recipe_not_the_snack_candidates(
+    pg_connection, client, tmp_path
+):
+    # Snack candidates are desserts (60/70/80/30 % carb energy); every published
+    # recipe adds the lower-carb meals, so the line is 35 and only "4" (30) is lower.
+    # The candidate median (65) would also label the 60% cake (meal-rules-7~9).
+    rows = [
+        ("1", "사과 케이크", "사과 50g, 밀가루 35g", "후식", 60),
+        ("2", "고구마 타르트", "고구마 80g, 밀가루 30g", "후식", 70),
+        ("3", "감 찰빵", "감 50g, 찹쌀가루 40g", "후식", 80),
+        ("4", "두부 푸딩", "두부 100g, 우유 50ml", "후식", 30),
+        ("5", "닭고기덮밥", "닭고기 100g, 쌀 100g", "밥", 20),
+        ("6", "콩나물국", "콩나물 100g, 물 300ml", "국&찌개", 25),
+        ("7", "시금치무침", "시금치 100g, 참기름 5g", "반찬", 35),
+    ]
+    path = snapshot(
+        tmp_path,
+        rows=[
+            {
+                "RCP_SEQ": source_id,
+                "RCP_NM": name,
+                "RCP_PARTS_DTLS": ingredients,
+                "RCP_PAT2": category,
+                "MANUAL01": "1. 재료를 익힌다.",
+            }
+            for source_id, name, ingredients, category, _ in rows
+        ],
+    )
+    with Session(pg_connection, expire_on_commit=False) as db:
+        client.app.dependency_overrides[get_db] = lambda: db
+        apply_import(
+            db, prepare_import("recipes", path, corrections_path=corrections(tmp_path))
+        )
+        for source_id, *_, carbohydrate in rows:
+            _computed_row(db, source_id, 1000, carbohydrate)
+        db.commit()
+        _, headers = guest(client)
+
+        response = client.post(
+            PATH,
+            headers=headers,
+            json={"meal_time": "snack", "health_conditions": ["diabetes"], "limit": 4},
+        )
+        assert response.status_code == 200
+        items = response.json()["data"]["items"]
+        assert {item["item"]["recipe_id"] for item in items} == {"1", "2", "3", "4"}
+        assert [
+            item["item"]["recipe_id"]
+            for item in items
+            if "재료로 계산했을 때 열량 중 탄수화물 비율이 낮은 편이에요."
+            in item["reasons"]
+        ] == ["4"]
