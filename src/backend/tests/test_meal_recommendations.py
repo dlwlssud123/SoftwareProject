@@ -160,11 +160,13 @@ def test_excluded_ingredient_naming_an_allergen_drops_other_names_of_it():
     assert [match.record.recipe_id for match in ranked] == ["3", "4", "5"]
 
 
-def _with_density(recipe_id, source_sodium, sodium=None, carbohydrate=None):
+def _with_density(
+    recipe_id, source_sodium, sodium=None, carbohydrate=None, category="일품"
+):
     row = {
         "RCP_SEQ": recipe_id,
         "RCP_NM": f"메뉴{recipe_id}",
-        "RCP_PAT2": "일품",
+        "RCP_PAT2": category,
         "RCP_PARTS_DTLS": "쌀 100g",
         "MANUAL01": "1. 익힌다.",
         "INFO_ENG": "300",
@@ -219,6 +221,53 @@ def test_health_conditions_compare_ingredient_density_not_source_amounts():
         "3": [],
         "4": [],
     }
+
+
+def test_health_reason_line_is_all_published_recipes_not_the_meal_candidates():
+    # Snack candidates are desserts only. Against the other desserts (median 65%) a
+    # 60%-carb cake looked "low" for a diabetic user (meal-rules-8/9); against every
+    # published recipe (median 35%) it is not.
+    desserts = [
+        _with_density("1", "100", carbohydrate=60, category="후식"),
+        _with_density("2", "100", carbohydrate=70, category="후식"),
+        _with_density("3", "100", carbohydrate=80, category="후식"),
+        _with_density("4", "100", carbohydrate=30, category="후식"),
+    ]
+    meals = [
+        _with_density(str(no), "100", carbohydrate=carbohydrate)
+        for no, carbohydrate in ((5, 20), (6, 25), (7, 35))
+    ]
+    payload = RecipeRecommendationRequest(
+        meal_time="snack", health_conditions=["diabetes"], limit=4
+    )
+
+    def low_carb(ranked):
+        return {
+            match.record.recipe_id
+            for match in ranked
+            if "재료로 계산했을 때 열량 중 탄수화물 비율이 낮은 편이에요."
+            in match.reasons
+        }
+
+    # The API passes every published recipe as the baseline, even when the
+    # user's allergies leave only some of them as candidates.
+    ranked = recommend(
+        desserts,
+        payload,
+        Preferences(),
+        [],
+        {},
+        [],
+        set(),
+        None,
+        health_baseline=desserts + meals,
+    )
+    assert {match.record.recipe_id for match in ranked} == {"1", "2", "3", "4"}
+    assert low_carb(ranked) == {"4"}
+    assert ranked[0].record.recipe_id == "4"  # the +2 goes to the truly low one
+    # Without a baseline the records given are the line, as before.
+    ranked = recommend(desserts + meals, payload, Preferences(), [], {}, [], set())
+    assert low_carb(ranked) == {"4"}
 
 
 def _computed_row(db, source_id, sodium_per_1000kcal):
@@ -320,7 +369,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
         data = response.json()["data"]
-        assert data["rules_version"] == "meal-rules-9"
+        assert data["rules_version"] == "meal-rules-10"
         run_id = UUID(data["recommendation_id"])
         run = db.get(RecommendationRun, run_id)
         assert run.user_id == UUID(user["user_id"])

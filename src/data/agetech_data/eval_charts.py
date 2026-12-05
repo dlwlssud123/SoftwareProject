@@ -13,6 +13,7 @@ import argparse
 import json
 import re
 from collections import Counter
+from collections.abc import Sequence
 from html import escape
 from pathlib import Path
 
@@ -376,23 +377,29 @@ def _recommendation_spread(results_path: Path) -> dict:
 
 
 def chart_recommendation(
-    results_path: Path, before_path: Path | None = None
+    results_path: Path, before_paths: Sequence[Path] = ()
 ) -> tuple[Path, Path]:
-    """추천이 몇 개 레시피에 몰렸나 — before_path가 있으면 같은 시나리오의 규칙 변경 전후를 위아래로."""
+    """추천이 몇 개 레시피에 몰렸나 — before_paths(옛 것부터)가 있으면 같은 시나리오를 규칙 판본별로 위아래로."""
     after = _recommendation_spread(results_path)
-    spreads = [_recommendation_spread(before_path), after] if before_path else [after]
+    spreads = [*(_recommendation_spread(p) for p in before_paths), after]
     res = after["res"]
     title = f"식단 추천 {after['items']}개가 몇 개 레시피에 몰렸나" + (
-        " — 동점 순서를 고친 PR #100 전후" if before_path else ""
+        " — 추천 규칙이 바뀔 때마다 같은 요청으로" if before_paths else ""
     )
     scenarios = len(
         {r["scenario"] for r in res["runs"] if r["scenario"].startswith("S")}
+    )
+    pools = {s["label"].split(" ")[0]: s["res"]["pool"]["recipes"] for s in spreads}
+    pool_text = (
+        f"{res['pool']['recipes']:,}개"
+        if len(set(pools.values())) == 1
+        else " · ".join(f"{day} {n:,}개" for day, n in pools.items())
     )
     svg = Svg(
         96 + len(spreads) * 36 + 58,
         title,
         f"같은 요청 {len(res['runs'])}번(이용자 조건 시나리오 {scenarios}개 × 끼니 4 + 같은 끼니 이어 요청) · "
-        f"게시 레시피 {res['pool']['recipes']:,}개",
+        f"게시 레시피 {pool_text}",
     )
     shades = (RAMP[2], RAMP[1], RAMP[0])
     x = 24
@@ -488,24 +495,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--recommendation",
         type=Path,
-        default=paths.REPORTS_DIR / "samples" / "recommendation_eval_20261204.json",
+        default=paths.REPORTS_DIR / "samples" / "recommendation_eval_20261206.json",
     )
     ap.add_argument(
         "--recommendation-before",
         type=Path,
-        default=paths.REPORTS_DIR / "samples" / "recommendation_eval_20261203.json",
-        help="비교할 앞 추천 결과(규칙 변경 전). 없는 파일이면 비교 없이 그림",
+        nargs="*",
+        default=[
+            paths.REPORTS_DIR / "samples" / f"recommendation_eval_{day}.json"
+            for day in ("20261203", "20261204")
+        ],
+        help="비교할 앞 추천 결과들(옛 것부터, 규칙 변경 전). 없는 파일은 빼고 그림",
     )
     args = ap.parse_args(argv)
     samples = paths.REPORTS_DIR / "samples"
-    before = args.recommendation_before
+    before = [p for p in args.recommendation_before if p.is_file()]
     made = [
         chart_rag_hit(paths.RAG_SEARCH_REPORT),
         chart_answer_eval(samples),
         chart_nutrition(args.server_json),
-        *chart_recommendation(
-            args.recommendation, before if before and before.is_file() else None
-        ),
+        *chart_recommendation(args.recommendation, before),
     ]
     for p in made:
         print(p.relative_to(paths.REPO_ROOT).as_posix())

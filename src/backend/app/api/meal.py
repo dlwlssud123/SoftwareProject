@@ -183,7 +183,7 @@ def recommend_meal(
                     month=month,
                 )
             )
-        records = (recipe_record(*row) for row in db.execute(active_recipes()))
+        records = [recipe_record(*row) for row in db.execute(active_recipes())]
         ranked = recommend(
             (
                 record
@@ -201,6 +201,9 @@ def recommend_meal(
             other_meal_featured=(
                 recipe for rows in featured_by_meal.values() for recipe in rows
             ),
+            # "적은 편" means lower than the published recipes, whatever the meal
+            # and the user's exclusions leave as candidates.
+            health_baseline=records,
         )
         items = [
             RecipeRecommendation(
