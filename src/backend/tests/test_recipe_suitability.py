@@ -2,7 +2,11 @@ import pytest
 from agetech_data.recipes.contract import to_api_record
 from agetech_data.recipes.validate import check_recipe
 
-from app.schemas.catalog import RecipeRecommendationRequest, RecipeRecord
+from app.schemas.catalog import (
+    RecipePreparation,
+    RecipeRecommendationRequest,
+    RecipeRecord,
+)
 from app.schemas.profile import Preferences
 from app.services.meal_recommendations import recommend
 from app.services.recipe_suitability import (
@@ -14,8 +18,6 @@ from app.services.recipe_suitability import (
 
 
 def test_explicit_preparation_time_and_difficulty_limit_simple_meals():
-    from app.schemas.catalog import RecipePreparation
-
     record = dish(1, "달걀볶음밥")
     record.preparation = RecipePreparation(cooking_minutes=20, difficulty="초보환영")
     assert simple_meal(record)
@@ -23,6 +25,23 @@ def test_explicit_preparation_time_and_difficulty_limit_simple_meals():
     assert not simple_meal(record)
     record.preparation = RecipePreparation(cooking_minutes=20, difficulty="어려움")
     assert not simple_meal(record)
+
+
+@pytest.mark.parametrize(
+    "step,is_simple",
+    [
+        ("밀가루를 반죽한 후 젖은 면보에 싸둔다.", False),
+        ("반죽을 얇게 밀어 곱게 채썬다.", False),
+        ("멸치와 다시마로 육수를 우려낸다.", False),
+        ("준비한 육수에 칼국수 면을 넣어 익힌다.", True),
+        ("육수를 데우고 삶은 면에 붓는다.", True),
+    ],
+)
+def test_simple_meal_distinguishes_making_dough_or_stock_from_using_it(step, is_simple):
+    record = dish(1, "대대로닭칼국수", "일품", "국수 100g, 닭고기 50g")
+    record.preparation = RecipePreparation(cooking_minutes=30, difficulty="초보환영")
+    record.steps[0].text = step
+    assert simple_meal(record) is is_simple
 
 
 def dish(
@@ -54,10 +73,16 @@ def dish(
         ("백일송이 버섯볶음", "일품", "side"),
         ("과일무스 테린", "후식", "dessert"),
         ("밥핫도그", "밥", "dessert"),
+        ("마마무스프", "일품", "soup"),
+        ("시금치 후무스", "기타", "side"),
+        ("복분자소스를 곁들인 닭테린", "반찬", "protein"),
+        ("잡곡강정밥", "밥", "rice"),
     ],
 )
 def test_dish_roles_classify_reported_failures(name, category, group):
-    assert recipe_group(dish(1, name, category)) == group
+    record = dish(1, name, category)
+    assert recipe_group(record) == group
+    assert suitable_for_meal(record, "snack") is (group == "dessert")
 
 
 def test_meal_filters_cannot_be_overridden_by_preferred_ingredients():
@@ -159,3 +184,22 @@ def test_simple_meal_pool_preserves_favorites_without_picking_complex_alternativ
     assert ranked[0].record.recipe_id == "1"
     assert {entry.record.recipe_id for entry in ranked} == {"1", "3", "6"}
     assert all(entry.simple_match for entry in ranked)
+
+
+def test_rotation_prefers_a_fresh_dish_but_keeps_simple_meal_priority():
+    quick = dish(1, "달걀볶음밥")
+    unfamiliar = dish(2, "크림리조또밥")
+    recent = [(quick.recipe_id, quick.name)]
+    payload = RecipeRecommendationRequest(meal_time="lunch", limit=1)
+
+    ranked = recommend(
+        [quick, unfamiliar], payload, Preferences(), [], {}, recent, set()
+    )
+    assert ranked[0].record == unfamiliar
+
+    payload.simple_cooking = True
+    ranked = recommend(
+        [quick, unfamiliar], payload, Preferences(), [], {}, recent, set()
+    )
+    assert ranked[0].record == quick
+    assert ranked[0].simple_match

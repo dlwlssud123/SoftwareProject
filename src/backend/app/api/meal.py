@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Request, Response
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.recipes import active_recipes, matches_allergies, recipe_record
@@ -52,6 +52,9 @@ def recommend_meal(
     db: DbSession,
 ):
     now = datetime.now(UTC)
+    today = now.astimezone(KOREA_TIMEZONE).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     try:
         profile = db.get(Profile, auth.user.id)
         preferences = (
@@ -91,38 +94,64 @@ def recommend_meal(
         excluded_allergens = set(payload.exclude_allergens) | set(
             preferences.exclude_allergens
         )
+        populated_runs = select(RecommendationRun.id).where(
+            RecommendationRun.user_id == auth.user.id,
+            RecommendationRun.evaluated_at <= now,
+            select(RecommendationItem.run_id)
+            .where(RecommendationItem.run_id == RecommendationRun.id)
+            .exists(),
+        )
         recent_runs = (
-            select(RecommendationRun.id)
-            .where(
-                RecommendationRun.user_id == auth.user.id,
+            populated_runs.where(
                 RecommendationRun.meal_time == payload.meal_time,
                 RecommendationRun.evaluated_at >= now - timedelta(days=2),
-                RecommendationRun.evaluated_at <= now,
-                select(RecommendationItem.run_id)
-                .where(RecommendationItem.run_id == RecommendationRun.id)
-                .exists(),
             )
             .order_by(
                 RecommendationRun.evaluated_at.desc(), RecommendationRun.id.desc()
             )
             .limit(2)
         )
+        # Consider the latest nonempty result per other meal on the same KST day.
+        other_meal_runs = (
+            populated_runs.where(
+                RecommendationRun.meal_time != payload.meal_time,
+                RecommendationRun.evaluated_at >= today,
+            )
+            .distinct(RecommendationRun.meal_time)
+            .order_by(
+                RecommendationRun.meal_time,
+                RecommendationRun.evaluated_at.desc(),
+                RecommendationRun.id.desc(),
+            )
+        )
         recently_featured_rows = db.execute(
-            select(Recipe.provider, Recipe.source_id, RecipeRevision.name)
+            select(
+                RecommendationRun.meal_time,
+                Recipe.provider,
+                Recipe.source_id,
+                RecipeRevision.name,
+            )
+            .select_from(Recipe)
             .join(RecipeRevision, Recipe.id == RecipeRevision.recipe_id)
             .join(
                 RecommendationItem,
                 RecipeRevision.id == RecommendationItem.recipe_revision_id,
             )
+            .join(RecommendationRun, RecommendationRun.id == RecommendationItem.run_id)
             .where(
-                RecommendationItem.run_id.in_(recent_runs),
+                or_(
+                    RecommendationItem.run_id.in_(recent_runs),
+                    RecommendationItem.run_id.in_(other_meal_runs),
+                ),
                 RecommendationItem.rank <= 3,
             )
         ).all()
-        recently_featured = [
-            (public_recipe_id(provider, source_id), name)
-            for provider, source_id, name in recently_featured_rows
-        ]
+        featured_by_meal = defaultdict(list)
+        for meal_time, provider, source_id, name in recently_featured_rows:
+            featured_by_meal[meal_time].append(
+                (public_recipe_id(provider, source_id), name)
+            )
+        recently_featured = featured_by_meal.pop(payload.meal_time, [])
         seasonal = defaultdict(list)
         for revision_id, name, source_url, shopping_url, food_id, month in db.execute(
             select(
@@ -169,6 +198,9 @@ def recommend_meal(
             recently_featured,
             recently_eaten_revisions,
             variation_seed=uuid4().hex,
+            other_meal_featured=(
+                recipe for rows in featured_by_meal.values() for recipe in rows
+            ),
         )
         items = [
             RecipeRecommendation(
@@ -232,6 +264,7 @@ def recommend_meal(
                         "간단한 한 끼 조건에 맞는 메뉴가 부족해 다른 식사 메뉴도 함께 보여드려요."
                     ]
                     if payload.simple_cooking
+                    and payload.meal_time != "snack"
                     and any(
                         "simple_cooking" not in item.matched_preferences
                         for item in items
