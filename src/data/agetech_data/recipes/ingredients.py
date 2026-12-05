@@ -51,9 +51,14 @@ INLINE_SECTION_WORDS = [
 ]
 
 _FRAC = "½⅓⅔¼¾⅕⅛"
-_NUM = rf"(?:\d+(?:\.\d+)?(?:\s*/\s*\d+)?[{_FRAC}]?|[{_FRAC}])"
+# 대분수 '1과1/2큰술'·'1와1/2작은술'(농정원)을 '1'에서 끊지 않게 먼저 본다 — 값은 textutil.parse_number 가 1.5로
+_NUM = rf"(?:\d+\s*[과와]\s*\d+\s*/\s*\d+|\d+(?:\.\d+)?(?:\s*/\s*\d+)?[{_FRAC}]?|[{_FRAC}])"
 _UNIT = "|".join(sorted(map(re.escape, UNITS), key=len, reverse=True))
 _AMOUNT_RE = re.compile(rf"(?P<num>{_NUM})\s*(?P<unit>{_UNIT})?")
+# 한글 수량 '멸치 한줌'·'두부 반모'·'밥 한공기'(농정원은 이름 칸에 분량을 같이 적음). 단위가 꼭 있고 조각 끝에
+# 올 때만 본다 — '어묵 네모 1장'의 '네모', '세모 김' 같은 이름을 분량으로 읽지 않게 '네'는 쓰지 않고 숫자 분량이 먼저다.
+_KO_NUMBERS = {"한": "1", "반": "1/2", "두": "2", "세": "3"}
+_KO_AMOUNT_RE = re.compile(rf"(?P<num>[{''.join(_KO_NUMBERS)}])\s?(?P<unit>{_UNIT})(?=\s*(?:\(|$))")
 # 단위 목록에 없는 영문 계량 약자 '(1Ts)'·'1/2ts'·'1T' (2026-11 새 형식). 재료 경계를 찾을 때만 단위로 보고
 # 분량 칸(unit)은 그대로 둔다 — g 환산은 영양 쪽(nutrition.units)이 따로 읽는다
 _SPOON_ABBR = r"(?:Tbsp|tsp|Ts|ts|T|t)(?![A-Za-z])"
@@ -179,6 +184,11 @@ def _outside_parens(item: str, groups: list[tuple[int, int, str]]) -> list[tuple
     return spans
 
 
+def _number(num: str) -> float | None:
+    """분량 숫자(한글 수량 '한'·'반' 포함) → float."""
+    return parse_number(_KO_NUMBERS.get(num, num))
+
+
 def _first_amount(text: str, min_pos: int = 0) -> re.Match | None:
     """한글 단어 중간 숫자 오탐을 피하려고, 앞이 공백·시작인 숫자만 분량으로 본다.
     min_pos: 이 위치 앞의 숫자는 건너뜀 ("2가지색 파프리카 20g" 처럼 이름이 숫자로 시작할 때)."""
@@ -186,6 +196,11 @@ def _first_amount(text: str, min_pos: int = 0) -> re.Match | None:
         if m.start() < min_pos:
             continue
         if m.start() == 0 or text[m.start() - 1].isspace() or text[m.start() - 1] in "(,":
+            return m
+    for m in _KO_AMOUNT_RE.finditer(text):
+        if m.group(0) == "세모":      # 모양(세모 김·세모 썰기)
+            continue
+        if m.start() >= max(min_pos, 1) and text[m.start() - 1].isspace():
             return m
     return None
 
@@ -216,7 +231,7 @@ def parse_item(item: str) -> dict:
     if best:
         split_at, kind, match = best
         if kind == "measured":
-            fmt, amount, unit = "name_amount", parse_number(match.group("num")), match.group("unit")
+            fmt, amount, unit = "name_amount", _number(match.group("num")), match.group("unit")
         else:
             fmt = "qualitative"
     elif glued:
@@ -230,7 +245,7 @@ def parse_item(item: str) -> dict:
             if s > 0 and (m or q):
                 split_at, fmt = s, "paren_amount"
                 if m:
-                    kind, amount, unit = "measured", parse_number(m.group("num")), m.group("unit")
+                    kind, amount, unit = "measured", _number(m.group("num")), m.group("unit")
                 else:
                     kind = "qualitative"
                 break

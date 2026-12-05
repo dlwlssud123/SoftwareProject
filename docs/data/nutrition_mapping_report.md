@@ -6,9 +6,9 @@
 |---|---|
 | 영양DB | 식품의약품안전처_식품영양성분DB정보 (03 판본) |
 | 수집 조건 | `DB_CLASS_NM=품목대표` |
-| 수집 시각(UTC) | 2026-11-27T16:17:54+00:00 |
+| 수집 시각(UTC) | 2026-12-05T19:20:34+00:00 |
 | 수집 건수 | 9235 / totalCount 9235 |
-| 원본 파일 | `data/raw/nutrition/foodntr_v03_representative.json` (gitignore) sha256 `2c351d87218d6e86…` |
+| 원본 파일 | `data/raw/nutrition/foodntr_v03_representative.json` (gitignore) sha256 `b547e07a5f9caea3…` |
 | 레시피 입력 | `src/frontend/assets/data/recipes.json` sha256 `4dd705056b8a1646…` |
 | 가공 결과 | `data/processed/foods_v03.json`, `data/processed/recipe_ingredient_nutrition.json` (gitignore) |
 
@@ -18,7 +18,7 @@
 
 - 레시피 50건, 재료 534개. 식품코드가 정해진 재료 **480개(89.9%)**, g 환산된 재료 무게(물·먹지 않는 재료 제외) 기준 **100.0%**
 - 모든 재료(물·먹지 않는 재료 제외)가 영양 계산에 들어간 레시피 **50건**. 나머지는 개수 단위·정성 분량·미매핑 재료가 있어 합계가 부분값입니다(레시피마다 `coverage.missing_items`에 이유).
-- 수동 매핑표 1200건 중 사람 확인 1200건
+- 수동 매핑표 1286건 중 사람 확인 1200건 (나머지는 근거만 적은 `curated`, PR 리뷰에서 확인 요청)
 
 | 매핑 상태 | 의미 | 영양 계산 | 항목 수 | 비율 | g (환산분) | 무게 비율(물 제외) |
 |---|---|---|---|---|---|---|
@@ -50,7 +50,7 @@
 
 ## 3. 검토 대기: 수동 매핑(`curated`) 0종
 
-근거만 적고 사람이 확인하지 않은 매핑입니다. 확인 후 매핑표의 `reviewed_by`·`reviewed_at`을 채우면 `reviewed`가 됩니다. (매핑표 1200건 중 확인 완료 1200건)
+근거만 적고 사람이 확인하지 않은 매핑입니다. 확인 후 매핑표의 `reviewed_by`·`reviewed_at`을 채우면 `reviewed`가 됩니다. (매핑표 1286건 중 확인 완료 1200건)
 
 없음.
 

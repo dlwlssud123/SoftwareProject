@@ -45,7 +45,8 @@ PARSER_VERSION = "public-data-v1"
 # v5: 분량 붙은 구획 머리말 '- 육수(100g) :', 쉼표 빠진 괄호 분량·'+'로 이은 재료('(1Ts)' 약자 포함),
 #     분량 글자 안에 남은 재료 경고 ingredient_item_in_amount (agetech_data.recipes.ingredients)
 # v6: 재료 목록이 다른 요리의 것인 레시피 보류 ingredients_other_dish (recipe_ingredient_mismatch.json)
-RECIPE_VALIDATION_VERSION = "recipe-validation-v6"
+# v7: 대분수 '1과1/2큰술'·한글 수량 '멸치 한줌'·'두부 반모' (농정원 76줄, 식품안전나라는 그대로)
+RECIPE_VALIDATION_VERSION = "recipe-validation-v7"
 RECIPE_PROVIDER = LEGACY_RECIPE_PROVIDER
 FOOD_PROVIDER = "data.go.kr:FoodNtrCpntDbInfo03"
 RECIPE_NUTRIENTS = {

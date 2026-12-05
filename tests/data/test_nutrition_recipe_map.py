@@ -157,12 +157,24 @@ def test_recipe_item_overrides_match_the_collected_source():
         pytest.skip("전체 레시피 수집본 없음(gitignore)")
     rows, _ = apply_corrections(load_rows(paths.RECIPES_ALL_RAW),
                                 json.loads(paths.RECIPE_CORRECTIONS.read_text(encoding="utf-8")))
-    lines = {}
-    for row in rows:
-        for ing in check_recipe(row).to_dict()["ingredients"]:
-            key = (str(row["RCP_SEQ"]), ing["section"] or "", ing["raw_item"])
-            lines[key] = lines.get(key, 0) + 1
+    sources = [(str(row["RCP_SEQ"]), row) for row in rows]
     overrides = load_item_overrides()
+    if any(k[0].startswith("epis:") for k in overrides):
+        # 농정원 줄은 공개 ID('epis:113')로 적는다 — 농정원 수집본의 한식 레시피 원문과 맞춰 본다
+        from agetech_data.collect.epis_recipes import numeric_id
+        from agetech_data.recipes.epis import effective_recipe, validate_snapshot
+        from agetech_data.textutil import clean_text
+
+        if not paths.EPIS_RECIPES_RAW.is_file():
+            pytest.skip("농정원 레시피 수집본 없음(gitignore)")
+        items, _ = validate_snapshot(json.loads(paths.EPIS_RECIPES_RAW.read_bytes().decode("utf-8-sig")))
+        sources += [(f"epis:{numeric_id(item['source_id'])}", effective_recipe(item)) for item in items
+                    if clean_text(item["basic"].get("NATION_NM")) == "한식"]
+    lines = {}
+    for recipe_id, row in sources:
+        for ing in check_recipe(row).to_dict()["ingredients"]:
+            key = (recipe_id, ing["section"] or "", ing["raw_item"])
+            lines[key] = lines.get(key, 0) + 1
     assert overrides and all(lines.get(key) == 1 for key in overrides), [k for k in overrides if lines.get(k) != 1]
 
 
