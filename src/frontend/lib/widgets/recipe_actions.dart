@@ -14,10 +14,16 @@ Future<DateTime?> choosePlanDate(BuildContext context, DateTime initial) =>
     );
 
 class RecipeActions extends StatefulWidget {
-  const RecipeActions({required this.api, required this.recipe, super.key});
+  const RecipeActions({
+    required this.api,
+    required this.recipe,
+    this.initialSlot,
+    super.key,
+  });
 
   final RecipeLibraryApi api;
   final RecipeChoice recipe;
+  final MealSlot? initialSlot;
 
   @override
   State<RecipeActions> createState() => _RecipeActionsState();
@@ -46,28 +52,35 @@ class _RecipeActionsState extends State<RecipeActions> {
   Future<void> _addToPlan() async {
     setState(() => _adding = true);
     try {
-      final date = await choosePlanDate(context, DateTime.now());
+      final target = widget.initialSlot == null
+          ? null
+          : await _recommendedTarget();
+      if (widget.initialSlot != null && target == null) return;
+      if (!mounted) return;
+      final date = target?.$1 ?? await choosePlanDate(context, DateTime.now());
       if (date == null || !mounted) return;
-      final slot = await showDialog<MealSlot>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text('어느 끼니에 담을까요?'),
-          children: [
-            for (final slot in MealSlot.values)
-              SimpleDialogOption(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 14,
-                ),
-                onPressed: () => Navigator.of(context).pop(slot),
-                child: Text(
-                  slot.label,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-          ],
-        ),
-      );
+      final slot =
+          target?.$2 ??
+          await showDialog<MealSlot>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              title: const Text('어느 끼니에 담을까요?'),
+              children: [
+                for (final slot in MealSlot.values)
+                  SimpleDialogOption(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 14,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(slot),
+                    child: Text(
+                      slot.label,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+              ],
+            ),
+          );
       if (slot == null || !mounted) return;
       final existing = (await widget.api.plan(date))[slot];
       if (!mounted) return;
@@ -100,6 +113,59 @@ class _RecipeActionsState extends State<RecipeActions> {
     } finally {
       if (mounted) setState(() => _adding = false);
     }
+  }
+
+  Future<(DateTime, MealSlot)?> _recommendedTarget() {
+    var date = DateUtils.dateOnly(DateTime.now());
+    var slot = widget.initialSlot!;
+    return showDialog<(DateTime, MealSlot)>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('식단표에 담기'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${date.year}년 ${date.month}월 ${date.day}일 · ${slot.label}'),
+              TextButton.icon(
+                onPressed: () async {
+                  final selected = await choosePlanDate(context, date);
+                  if (selected != null && context.mounted) {
+                    update(() => date = selected);
+                  }
+                },
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: const Text('날짜 바꾸기'),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final value in MealSlot.values)
+                    ChoiceChip(
+                      label: Text(value.label),
+                      selected: slot == value,
+                      onSelected: (_) => update(() => slot = value),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, (date, slot)),
+              child: const Text('담기'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override

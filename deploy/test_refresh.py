@@ -7,13 +7,22 @@ import unittest
 from pathlib import Path
 
 DEPLOY = Path(__file__).resolve().parent
-KEYS = ("FOODSAFETY_API_KEY", "DATA_GO_KR_SERVICE_KEY", "WELFARE_API_KEY")
+KEYS = (
+    "FOODSAFETY_API_KEY",
+    "DATA_GO_KR_SERVICE_KEY",
+    "WELFARE_API_KEY",
+    "MAFRA_API_KEY",
+    "MAFRA_INGREDIENT_API_KEY",
+    "MAFRA_STEPS_API_KEY",
+)
 STUB_DOCKER = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$DOCKER_LOG"
 case "$*" in
   *" --rag-preflight "*) exit "${PREFLIGHT_EXIT:-0}" ;;
   *" ps --quiet db") echo db-container ;;
   *" ps --status running --quiet embedding") [[ -n "${EMBED_RUNNING:-}" ]] && echo embed-container ;;
+  *pg_dump*) printf 'fake database dump' ;;
+  *"inspect --format "*) echo "$STUB_DB_OWNER" ;;
   *" tar -C /opt/valueflow/src/data -cf - agetech_data") tar -C "$STUB_SRC" -cf - agetech_data ;;
 esac
 if [[ -n "${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then
@@ -26,7 +35,9 @@ exit 0
 def compose_available() -> bool:
     if not shutil.which("docker"):
         return False
-    probe = subprocess.run(["docker", "compose", "version"], capture_output=True)
+    probe = subprocess.run(
+        ["docker", "compose", "version"], check=False, capture_output=True
+    )
     return probe.returncode == 0
 
 
@@ -46,7 +57,75 @@ class RefreshScriptTest(unittest.TestCase):
             self.assertFalse(self.lines(base, "agetech_data.rag.index"))
             self.assertFalse(self.lines(base, "load_rag_index"))
 
-    def run_refresh(self, base: Path, root: Path, *args: str, **extra: str):
+    def test_epis_only_backs_up_then_runs_only_epis_collection_and_import(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            result = self.run_refresh(
+                base, root, "--epis-only", STUB_DB_OWNER=str(root)
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Database backup:", result.stdout)
+            self.assertIn("EPIS import: applied and verified", result.stdout)
+            backup = next((root / "backups").glob("before-epis-recipes-*.dump"))
+            self.assertEqual(backup.read_text(), "fake database dump")
+
+            log = (base / "docker.log").read_text().splitlines()
+            backup_step = next(i for i, line in enumerate(log) if "pg_dump" in line)
+            collect_step = next(
+                i
+                for i, line in enumerate(log)
+                if "agetech_data.refresh --source epis_recipes" in line
+            )
+            apply_step = next(
+                i for i, line in enumerate(log) if "import_epis_recipes --apply" in line
+            )
+            verify_step = next(
+                i
+                for i, line in enumerate(log)
+                if "import_epis_recipes --verify" in line
+            )
+            self.assertLess(backup_step, collect_step)
+            self.assertLess(collect_step, apply_step)
+            self.assertLess(apply_step, verify_step)
+            self.assertFalse(self.lines(base, "daily_refresh"))
+            self.assertFalse(self.lines(base, "rag_index"))
+
+    def test_server_key_setup_uses_stdin_and_keeps_a_private_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            secret = "a" * 64
+            result = self.run_refresh(
+                base, root, "--set-mafra-key", input_text=f"{secret}\n"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("MAFRA_API_KEY updated", result.stdout)
+            self.assertNotIn(secret, result.stdout + result.stderr)
+            self.assertIn("MAFRA_API_KEY=" + secret, (root / ".env").read_text())
+            self.assertEqual((root / ".env").stat().st_mode & 0o777, 0o600)
+            backup = next((root / "backups").glob("before-mafra-key-*.env"))
+            self.assertEqual(backup.read_text(), "POSTGRES_PASSWORD=x\n")
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            self.assertFalse((base / "docker.log").exists())
+
+    def test_server_key_setup_rejects_invalid_stdin_without_changing_env(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            before = (root / ".env").read_bytes()
+            result = self.run_refresh(
+                base, root, "--set-mafra-key", input_text="not-a-key\n"
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((root / ".env").read_bytes(), before)
+            self.assertFalse((root / "backups").exists())
+
+    def run_refresh(
+        self,
+        base: Path,
+        root: Path,
+        *args: str,
+        input_text: str | None = None,
+        **extra: str,
+    ):
         env = {
             **os.environ,
             "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
@@ -57,7 +136,9 @@ class RefreshScriptTest(unittest.TestCase):
         return subprocess.run(
             ["bash", str(DEPLOY / "refresh.sh"), str(root), *args],
             env=env,
+            check=False,
             capture_output=True,
+            input=input_text,
             text=True,
         )
 
@@ -225,7 +306,10 @@ class RefreshComposeTest(unittest.TestCase):
         for name in files:
             command += ["--file", str(DEPLOY / name)]
         result = subprocess.run(
-            [*command, "config", "--format", "json"], capture_output=True, text=True
+            [*command, "config", "--format", "json"],
+            check=False,
+            capture_output=True,
+            text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)["services"]["api"]
@@ -237,6 +321,8 @@ class RefreshComposeTest(unittest.TestCase):
                 "API_IMAGE=valueflow-backend:test\nPOSTGRES_PASSWORD=p\n"
                 "DATABASE_URL=postgresql+psycopg://u:p@db:5432/v\nKAKAO_APP_ID=1\n"
                 "FOODSAFETY_API_KEY=food-test-key\nDATA_GO_KR_SERVICE_KEY=data+test/key==\n"
+                "WELFARE_API_KEY=welfare-test-key\nMAFRA_API_KEY=epis-test-key\n"
+                "MAFRA_INGREDIENT_API_KEY=ingredient-test-key\nMAFRA_STEPS_API_KEY=steps-test-key\n"
             )
             api = self.config(root, "compose.yaml")
             self.assertFalse(set(KEYS) & set(api["environment"]))
@@ -247,7 +333,17 @@ class RefreshComposeTest(unittest.TestCase):
             self.assertEqual(
                 refresh["environment"]["DATA_GO_KR_SERVICE_KEY"], "data+test/key=="
             )
-            self.assertEqual(refresh["environment"]["WELFARE_API_KEY"], "")
+            self.assertEqual(
+                refresh["environment"]["WELFARE_API_KEY"], "welfare-test-key"
+            )
+            self.assertEqual(refresh["environment"]["MAFRA_API_KEY"], "epis-test-key")
+            self.assertEqual(
+                refresh["environment"]["MAFRA_INGREDIENT_API_KEY"],
+                "ingredient-test-key",
+            )
+            self.assertEqual(
+                refresh["environment"]["MAFRA_STEPS_API_KEY"], "steps-test-key"
+            )
             self.assertEqual(int(refresh["mem_limit"]), 1536 * 1024 * 1024)
             self.assertEqual(int(api["mem_limit"]), 768 * 1024 * 1024)
 

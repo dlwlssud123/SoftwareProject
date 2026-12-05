@@ -32,7 +32,8 @@ from sqlalchemy import delete, insert, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.jobs.import_public_data import FOOD_PROVIDER, RECIPE_PROVIDER
+from app.core.recipe_sources import RECIPE_PROVIDERS, public_recipe_id
+from app.jobs.import_public_data import FOOD_PROVIDER
 from app.models import (
     DataImportRun,
     Food,
@@ -84,10 +85,11 @@ def load_active(session: Session) -> ActiveData:
             RecipeRevision.id,
             RecipeRevision.fingerprint,
             RecipeRevision.method,
+            Recipe.provider,
         )
         .join(RecipeRevision, RecipeRevision.id == Recipe.active_revision_id)
-        .where(Recipe.provider == RECIPE_PROVIDER)
-        .order_by(Recipe.source_id)
+        .where(Recipe.provider.in_(RECIPE_PROVIDERS))
+        .order_by(Recipe.source_id, Recipe.provider)
     ).all()
     parsed: dict[uuid.UUID, list[dict]] = {}
     ingredient_ids: dict[uuid.UUID, dict[int, uuid.UUID]] = {}
@@ -118,17 +120,21 @@ def load_active(session: Session) -> ActiveData:
     return ActiveData(
         recipes=[
             {
-                "recipe_id": source_id,
+                "recipe_id": public_recipe_id(provider, source_id),
                 "ingredients": parsed.get(revision_id, []),
                 "cooking_method": method,
             }
-            for source_id, _, revision_id, _, method in recipe_rows
+            for source_id, _, revision_id, _, method, provider in recipe_rows
         ],
-        revisions={row[0]: (row[1], row[2]) for row in recipe_rows},
+        revisions={
+            public_recipe_id(row[5], row[0]): (row[1], row[2]) for row in recipe_rows
+        },
         ingredient_ids=ingredient_ids,
         foods=food_records([row[4] for row in food_rows]),
         food_revisions={row[0]: (row[1], row[2]) for row in food_rows},
-        recipes_sha256=sha256_json([[row[0], row[3]] for row in recipe_rows]),
+        recipes_sha256=sha256_json(
+            [[public_recipe_id(row[5], row[0]), row[3]] for row in recipe_rows]
+        ),
         foods_sha256=sha256_json([[row[0], row[3]] for row in food_rows]),
     )
 

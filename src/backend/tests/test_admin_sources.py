@@ -17,6 +17,7 @@ from test_meal_seasonal_import import (
     DAY2,
     DAY3,
     NAMGU,
+    RECIPES,
     facility_snapshot,
     import_recipes,
     seasonal_items,
@@ -96,8 +97,11 @@ def test_source_commands_validate_reason_and_snapshot(client, change):
     db.commit.assert_not_called()
 
 
-def seed(env, tmp_path):
-    import_recipes(env.db, tmp_path)
+def seed(env, tmp_path, *, recipe_rows=None):
+    if recipe_rows is None:
+        import_recipes(env.db, tmp_path)
+    else:
+        import_recipes(env.db, tmp_path, rows=recipe_rows)
     import_meal_facilities.apply_import(
         env.db, import_meal_facilities.prepare_import(facility_snapshot(tmp_path))
     )
@@ -390,7 +394,20 @@ def test_seasonal_moderation_applies_to_linked_recipes_and_new_recommendations(
     admin_db, tmp_path, monkeypatch
 ):
     env = admin_db
-    seed(env, tmp_path)
+    # Use a full meal so this tests moderation independently of side-dish exclusion.
+    seed(
+        env,
+        tmp_path,
+        recipe_rows=[
+            {
+                **RECIPES[0],
+                "RCP_NM": "시금치비빔밥",
+                "RCP_PAT2": "밥",
+                "RCP_PARTS_DTLS": "시금치 200g, 쌀 100g, 다진 마늘 5g",
+            },
+            RECIPES[1],
+        ],
+    )
 
     class Clock:
         @staticmethod

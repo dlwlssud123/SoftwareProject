@@ -29,12 +29,14 @@ class FoodChoice {
     this.basisUnit,
     this.servingReference,
     this.category,
+    this.description,
     this.sourceProvider,
     this.sourceCode,
   });
   final String id, revision, name;
   final String? basisText, basisUnit, servingReference, category;
   final String? sourceProvider, sourceCode;
+  final String? description;
   bool get hasServing => _validServing(servingReference);
   static bool _validServing(String? reference) {
     final match = RegExp(
@@ -65,6 +67,7 @@ class FoodChoice {
       basisText: basis['text'] as String?,
       basisUnit: basis['unit'] as String?,
       category: row['category'] as String?,
+      description: row['description'] as String?,
       servingReference: reference,
       sourceProvider: source['provider'] as String?,
       sourceCode: source['food_code'] as String?,
@@ -78,6 +81,7 @@ class FoodChoice {
     'unit': basisUnit,
     'serving': servingReference,
     'category': category,
+    if (description != null) 'description': description,
     if (sourceProvider != null) 'provider': sourceProvider,
     if (sourceCode != null) 'code': sourceCode,
   };
@@ -89,6 +93,7 @@ class FoodChoice {
     basisUnit: row['unit'] as String?,
     servingReference: row['serving'] as String?,
     category: row['category'] as String?,
+    description: row['description'] as String?,
     sourceProvider: row['provider'] as String?,
     sourceCode: row['code'] as String?,
   );

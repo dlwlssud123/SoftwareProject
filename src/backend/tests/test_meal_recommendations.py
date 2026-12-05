@@ -42,12 +42,12 @@ def test_recommendations_require_a_session(client):
     assert response.status_code == 401
 
 
-def test_cooking_preferences_get_priority_and_only_label_matching_recipes():
-    def record(recipe_id, name, method, ingredients, steps):
+def test_soft_food_and_simple_meal_labels_are_distinct():
+    def record(recipe_id, name, method, ingredients, steps, category="일품"):
         row = {
             "RCP_SEQ": recipe_id,
             "RCP_NM": name,
-            "RCP_PAT2": "일품",
+            "RCP_PAT2": category,
             "RCP_WAY2": method,
             "RCP_PARTS_DTLS": ingredients,
             **{f"MANUAL{no:02}": f"{no}. 재료를 익힌다." for no in steps},
@@ -56,7 +56,14 @@ def test_cooking_preferences_get_priority_and_only_label_matching_recipes():
 
     recipes = [
         record("1", "오이 양념 볶음", "볶기", "오이 100g", [1, 3]),
-        record("2", "달걀찜", "찌기", "달걀 100g", [1, 2]),
+        record(
+            "2",
+            "달걀볶음밥",
+            "볶기",
+            "달걀 100g, 쌀 100g",
+            [1, 2],
+            "밥",
+        ),
         record("3", "오이전", "굽기", "오이 100g", [1, 2]),
         record("4", "새우죽", "끓이기", "새우 50g, 쌀 100g", [1, 2, 3, 4, 5]),
         record("5", "오이 반죽", "기타", "오이 100g", [1, 2, 3, 4, 5]),
@@ -64,25 +71,27 @@ def test_cooking_preferences_get_priority_and_only_label_matching_recipes():
     soup = record("6", "호박 수프", "끓이기", "호박 100g", [1, 2])
     soup.steps[1].text = "삶은 호박을 믹서에 넣어 곱게 간다."
     recipes.append(soup)
+    recipes.append(record("7", "달걀찜", "찌기", "달걀 100g", [1, 2]))
     payload = RecipeRecommendationRequest(
         meal_time="lunch",
         soft_food=True,
         simple_cooking=True,
         preferred_ingredients=["오이"],
-        limit=6,
+        limit=7,
     )
     ranked = recommend(recipes, payload, Preferences(), [], {}, [], set())
-    assert [
-        (match.record.recipe_id, match.soft_match, match.simple_match)
+    assert {
+        match.record.recipe_id: (match.soft_match, match.simple_match)
         for match in ranked
-    ] == [
-        ("2", True, True),
-        ("6", True, True),
-        ("3", False, True),
-        ("4", True, False),
-        ("1", False, False),
-        ("5", False, False),
-    ]
+    } == {
+        "1": (False, False),  # Missing steps cannot qualify as simple.
+        "2": (False, True),  # A complete egg fried-rice meal is simple, not soft.
+        "3": (False, False),
+        "4": (True, True),  # Five steps can still make a familiar quick meal.
+        "5": (False, False),
+        "6": (True, False),
+        "7": (True, False),  # A steamed egg side dish is soft, not a full meal.
+    }
 
 
 def _simple(recipe_id, name, ingredients, category="반찬"):
@@ -97,7 +106,9 @@ def _simple(recipe_id, name, ingredients, category="반찬"):
 
 
 def test_equal_scores_are_ordered_per_user_day_not_by_recipe_number():
-    recipes = [_simple(str(no), f"나물{no}", "시금치 50g") for no in range(1, 13)]
+    recipes = [
+        _simple(str(no), f"검증밥{no}", "시금치 50g", "밥") for no in range(1, 13)
+    ]
     payload = RecipeRecommendationRequest(meal_time="dinner", limit=3)
 
     def picks(seed):
@@ -128,7 +139,7 @@ def test_excluded_ingredient_naming_an_allergen_drops_other_names_of_it():
         _simple("2", "제육볶음", "돼지고기 100g, 양파 50g"),
         _simple("3", "쇠고기무국", "쇠고기 50g, 무 100g", "국&찌개"),
         _simple("4", "두부조림", "두부 100g, 간장 10g"),
-        _simple("5", "오이무침", "오이 100g"),
+        _simple("5", "오이덮밥", "오이 100g", "밥"),
     ]
     payload = RecipeRecommendationRequest(
         meal_time="dinner", exclude_ingredients=["돼지고기", "소고기", "오이"], limit=5
@@ -241,11 +252,11 @@ def test_recommendations_use_own_profile_and_confirmed_history(
     rows = [
         ("1", "쌀죽", "쌀 100g, 물 200ml", "밥"),
         ("2", "우유죽", "우유 100ml, 쌀 100g", "밥"),
-        ("3", "두부구이", "두부 100g", "반찬"),
+        ("3", "두부덮밥", "두부 100g, 쌀 100g", "밥"),
         ("4", "오이볶음", "오이 100g", "반찬"),
         ("5", "당근밥", "당근 100g", "밥"),
         ("6", "쌀 죽", "쌀 100g, 물 200ml", "밥"),
-        ("7", "오이밥", "쌀 100g, 오이 100g", "밥"),
+        ("7", "오이비빔밥", "쌀 100g, 오이 100g", "밥"),
     ]
     path = snapshot(
         tmp_path,
@@ -268,7 +279,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
             db, prepare_import("recipes", path, corrections_path=corrections(tmp_path))
         )
         # Recipe 4 is not mapped yet, so it has no computed nutrition.
-        for source_id in ("1", "2", "3", "5", "6", "7"):
+        for source_id in ("1", "2", "3", "5", "6"):
             _computed_row(db, source_id, 300 if source_id == "1" else 1000)
         other, other_headers = guest(client)
         user, headers = guest(client)
@@ -309,7 +320,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
         data = response.json()["data"]
-        assert data["rules_version"] == "meal-rules-6"
+        assert data["rules_version"] == "meal-rules-8"
         run_id = UUID(data["recommendation_id"])
         run = db.get(RecommendationRun, run_id)
         assert run.user_id == UUID(user["user_id"])
@@ -321,9 +332,11 @@ def test_recommendations_use_own_profile_and_confirmed_history(
                 .where(RecommendationItem.run_id == run_id)
                 .order_by(RecommendationItem.rank)
             )
-        ] == [1, 2, 3]
-        # 쌀죽(1)과 쌀 죽(6)은 같은 메뉴로 하나만 나온다 — 동점이라 어느 쪽인지는 이용자·날짜에 따름.
-        assert _names(data) == ["오이밥", "오이볶음", "쌀죽"]
+        ] == [1, 2]
+        assert [item["item"]["name"].replace(" ", "") for item in data["items"]] == [
+            "오이비빔밥",
+            "쌀죽",
+        ]
         assert "좋아하는 재료 오이가 들어 있어요." in data["items"][0]["reasons"]
         assert all(
             "최근 식사 기록" not in " ".join(item["reasons"]) for item in data["items"]
@@ -332,7 +345,10 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         _log_food(db, user["user_id"], food, days_ago=1)
         db.commit()
         data = client.post(PATH, json=payload, headers=headers).json()["data"]
-        assert _names(data) == ["쌀죽", "오이볶음", "오이밥"]
+        assert [item["item"]["name"].replace(" ", "") for item in data["items"]] == [
+            "쌀죽",
+            "오이비빔밥",
+        ]
         assert any("최근 식사 기록" in reason for reason in data["items"][0]["reasons"])
         assert "2" in {
             item["item"]["recipe_id"]
@@ -401,8 +417,8 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         ] == ["1"]
         computed = by_recipe["1"]["item"]["computed_nutrition"]
         assert computed["density"]["sodium_mg_per_1000kcal"] == 300
-        assert by_recipe["4"]["item"]["computed_nutrition"] is None
-        assert "같은 열량 기준" in health["warnings"][0]
+        assert by_recipe["7"]["item"]["computed_nutrition"] is None
+        assert any("같은 열량 기준" in warning for warning in health["warnings"])
         assert by_recipe["7"]["seasonal_ingredients"][0]["name"] == "오이"
         evidence = by_recipe["7"]["seasonal_ingredients"][0]
         assert evidence["seasonal_food_id"] == str(seasonal.id)
@@ -427,7 +443,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert all(not item["seasonal_ingredients"] for item in result["items"])
 
         other_payload = {
-            "meal_time": "snack",
+            "meal_time": "dinner",
             "preferred_ingredients": ["두부"],
             "simple_cooking": True,
             "limit": 1,
@@ -438,8 +454,9 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         first_choice = first["items"][0]
         assert first_choice["item"]["recipe_id"] == "3"
         assert "좋아하는 재료 두부가 들어 있어요." in first_choice["reasons"]
-        assert "재료 1가지, 조리 1단계예요." in first_choice["reasons"]
+        assert "익숙한 가정식 메뉴를 우선 골랐어요." in first_choice["reasons"]
         assert first_choice["matched_preferences"] == ["simple_cooking"]
+        assert not any("간단한 한 끼 조건" in warning for warning in first["warnings"])
         excluded = client.post(
             PATH,
             json={**other_payload, "exclude_allergens": ["대두"]},

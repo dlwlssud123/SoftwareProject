@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pydantic.json_schema import models_json_schema
 
+from app.core.recipe_sources import RECIPE_ID_PATTERN
 from app.schemas.auth import GuestRequest, IdentityData
 from app.schemas.catalog import (
     Page,
@@ -90,7 +91,9 @@ def handoff_schema() -> dict:
                     "required": True,
                     "schema": {
                         "type": "string",
-                        "pattern": "^[0-9]+$" if name == "recipe_id" else "^WLF[0-9]+$",
+                        "pattern": RECIPE_ID_PATTERN
+                        if name == "recipe_id"
+                        else "^WLF[0-9]+$",
                     },
                 }
             )

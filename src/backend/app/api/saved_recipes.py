@@ -7,7 +7,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.auth import CurrentAuth, DbSession
 from app.core.errors import AppError
-from app.jobs.import_public_data import RECIPE_PROVIDER
+from app.core.recipe_sources import (
+    RECIPE_ID_PATTERN,
+    RECIPE_PROVIDERS,
+    public_recipe_id,
+    recipe_identity,
+)
 from app.models import Recipe, RecipeRevision, SavedRecipe
 from app.schemas.catalog import ContractModel, Page, PageQuery
 from app.schemas.common import ErrorResponse, SuccessResponse, build_meta
@@ -17,7 +22,7 @@ router = APIRouter(
     tags=["saved-recipes"],
     responses={code: {"model": ErrorResponse} for code in (401, 422, 503)},
 )
-RecipeId = Annotated[str, Path(pattern=r"^[0-9]+$", max_length=64)]
+RecipeId = Annotated[str, Path(pattern=RECIPE_ID_PATTERN, max_length=64)]
 
 
 class SavedRecipeItem(ContractModel):
@@ -30,7 +35,8 @@ class SavedRecipeState(ContractModel):
 
 
 def _recipe_key(recipe_id: str):
-    return (Recipe.provider == RECIPE_PROVIDER, Recipe.source_id == recipe_id)
+    provider, source_id = recipe_identity(recipe_id)
+    return (Recipe.provider == provider, Recipe.source_id == source_id)
 
 
 def _unavailable() -> AppError:
@@ -58,7 +64,7 @@ def list_saved_recipes(
     query: Annotated[PageQuery, Query()],
 ):
     stmt = (
-        select(Recipe.source_id, RecipeRevision.name)
+        select(Recipe.provider, Recipe.source_id, RecipeRevision.name)
         .select_from(SavedRecipe)
         .join(Recipe, Recipe.id == SavedRecipe.recipe_id)
         .outerjoin(
@@ -66,7 +72,9 @@ def list_saved_recipes(
             (RecipeRevision.id == Recipe.active_revision_id)
             & (RecipeRevision.quality_status != "hold"),
         )
-        .where(SavedRecipe.user_id == auth.user.id, Recipe.provider == RECIPE_PROVIDER)
+        .where(
+            SavedRecipe.user_id == auth.user.id, Recipe.provider.in_(RECIPE_PROVIDERS)
+        )
     )
     try:
         total = db.scalar(select(func.count()).select_from(stmt.subquery()))
@@ -81,8 +89,10 @@ def list_saved_recipes(
     return SuccessResponse(
         data=Page(
             items=[
-                SavedRecipeItem(recipe_id=recipe_id, name=name)
-                for recipe_id, name in rows
+                SavedRecipeItem(
+                    recipe_id=public_recipe_id(provider, recipe_id), name=name
+                )
+                for provider, recipe_id, name in rows
             ],
             total=total,
             limit=query.limit,

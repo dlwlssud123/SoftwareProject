@@ -230,7 +230,7 @@ void main() {
   });
 
   testWidgets(
-    'results show warnings first and group matching cooking options',
+    'results show warnings first and preserve server order across cooking options',
     (tester) async {
       const recipe = Recipe(
         id: '1',
@@ -285,16 +285,24 @@ void main() {
         ),
       );
       final warning = find.text('기준 분량 확인 필요');
-      final preferred = find.text('조리 조건을 반영한 메뉴');
+      final preferred = find.text('다른 추천 이유');
       expect(
         tester.getTopLeft(warning).dy,
         lessThan(tester.getTopLeft(preferred).dy),
       );
       expect(find.text('나트륨 적은 메뉴 우선'), findsOneWidget);
+      final firstOffset = tester.getTopLeft(preferred).dy;
+      final matchingReason = find.text('재료 1가지, 조리 1단계예요.');
+      await tester.scrollUntilVisible(matchingReason, 250);
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      expect(
+        tester.getTopLeft(matchingReason).dy + position.pixels,
+        greaterThan(firstOffset),
+      );
       expect(find.text('부드러운 조리'), findsOneWidget);
-      final other = find.text('다른 추천 메뉴');
-      await tester.scrollUntilVisible(other, 250);
-      expect(other.hitTestable(), findsOneWidget);
+      expect(find.text('다른 추천 메뉴'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

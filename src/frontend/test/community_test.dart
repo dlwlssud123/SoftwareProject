@@ -266,6 +266,14 @@ Future<void> show(WidgetTester tester, Widget child, {double scale = 1}) async {
 }
 
 Future<void> tap(WidgetTester tester, Finder finder) async {
+  // Large text can keep later ListView children outside the built viewport.
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -328,7 +336,7 @@ void main() {
       expect(saved.version, 3);
     },
   );
-  for (final scale in [1.0, 1.4]) {
+  for (final scale in [1.0, 1.4, 1.8]) {
     testWidgets(
       'own post edits return to fresh detail and feed at scale $scale',
       (tester) async {
@@ -373,7 +381,7 @@ void main() {
         'version': 3,
         'body': '다른 곳에서 수정한 내용',
       });
-      await tap(tester, find.text('서버 글 확인하기'));
+      await tap(tester, find.text('게시된 글 확인하기'));
       expect(find.text('다른 곳에서 수정한 내용'), findsOneWidget);
       expect(find.text('내가 쓴 내용'), findsOneWidget);
       await tap(tester, find.text('내 수정 내용 유지하기'));
@@ -398,7 +406,7 @@ void main() {
       );
       server.loseEditResponse = true;
       await saveEdit(tester);
-      await tap(tester, find.text('서버 글 확인하기'));
+      await tap(tester, find.text('게시된 글 확인하기'));
       expect(find.text('이야기 수정'), findsNothing);
       expect(find.text('저장할 내용'), findsOneWidget);
       expect(server.requests.where((r) => r.method == 'PATCH').length, 1);
@@ -419,7 +427,7 @@ void main() {
         find.byKey(const Key('community-edit-title')),
         '아직 저장하지 않은 제목',
       );
-      await tap(tester, find.text('서버 글 확인하기'));
+      await tap(tester, find.text('게시된 글 확인하기'));
       expect(find.text('이야기 수정'), findsOneWidget);
       expect(find.text('아직 저장하지 않은 제목'), findsOneWidget);
       await tap(tester, find.text('최신 글로 바꾸기'));
@@ -595,7 +603,7 @@ void main() {
       expect(server.requests.length, 1);
     },
   );
-  for (final scale in [1.0, 1.4]) {
+  for (final scale in [1.0, 1.4, 1.8]) {
     testWidgets(
       'write, confirm public posting, inspect and delete at scale $scale',
       (tester) async {
@@ -627,6 +635,35 @@ void main() {
       },
     );
   }
+  testWidgets('feed keeps privacy and block tools accessible at large text', (
+    tester,
+  ) async {
+    final server = _Server();
+    await show(
+      tester,
+      CommunityScreen(api: server.api, settings: AppSettings()),
+      scale: 1.8,
+    );
+    expect(find.text('차단 관리'), findsNothing);
+    expect(
+      find.byKey(Key('community-post-${server.post(2)['id']}')),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(ChoiceChip, '이웃 글'), findsOneWidget);
+    await tap(tester, find.byTooltip('더 보기'));
+    expect(find.text('차단 관리'), findsOneWidget);
+    await tap(tester, find.text('개인정보 안내'));
+    expect(
+      find.text(
+        '식사와 일상을 나눠 보세요. 이름·주소·전화번호·건강정보는 적지 마세요. 작성한 글은 다른 이용자가 볼 수 있어요.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tap(tester, find.text('확인'));
+    expect(find.byKey(const Key('community-write')), findsOneWidget);
+  });
+
   testWidgets('report, block and unblock use visible author actions', (
     tester,
   ) async {
@@ -642,6 +679,7 @@ void main() {
     await tap(tester, find.text('이 작성자 차단'));
     await tap(tester, find.text('차단하기'));
     expect(find.text('오늘의 식사'), findsNothing);
+    await tap(tester, find.byTooltip('더 보기'));
     await tap(tester, find.text('차단 관리'));
     await tap(tester, find.text('차단 해제'));
     await tap(tester, find.text('해제하기'));

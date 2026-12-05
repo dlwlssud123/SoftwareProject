@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,7 @@ import 'package:valueflow/app.dart';
 import 'package:valueflow/core/network/api_exception.dart';
 import 'package:valueflow/data/demo_repository.dart';
 import 'package:valueflow/data/recipe_api.dart';
+import 'package:valueflow/data/recipe_library_api.dart';
 import 'package:valueflow/models/recipe_record.dart';
 import 'package:valueflow/screens/server_recipe_screens.dart';
 import 'package:valueflow/services/settings.dart';
@@ -18,30 +20,66 @@ class _FakeRecipeApi implements RecipeApi {
   final List<RecipeRecord> records;
   int failures;
   final offsets = <int>[];
+  final requests = <Map<String, Object?>>[];
 
   @override
   Future<RecipePage> list({
     int limit = 20,
     int offset = 0,
     String? query,
+    String? mealGroup,
+    String? mealTime,
     Set<String> excludeAllergens = const {},
   }) async {
     offsets.add(offset);
+    requests.add({
+      'query': query,
+      'group': mealGroup,
+      'time': mealTime,
+      'offset': offset,
+    });
     if (failures > 0) {
       failures--;
       throw const ApiException(ApiErrorType.server, '서버에 문제가 생겼어요.');
     }
+    final filtered = query == null || query.isEmpty
+        ? records
+        : records.where((r) => r.name.contains(query)).toList();
     return RecipePage(
-      items: records.skip(offset).take(limit).toList(),
+      items: filtered.skip(offset).take(limit).toList(),
       limit: limit,
       offset: offset,
-      total: records.length,
+      total: filtered.length,
     );
   }
 
   @override
   Future<RecipeRecord> detail(String recipeId) async =>
       records.firstWhere((recipe) => recipe.recipeId == recipeId);
+}
+
+class _DeferredRecipeApi extends _FakeRecipeApi {
+  _DeferredRecipeApi(super.records);
+  final pending = <String, Completer<RecipePage>>{};
+  @override
+  Future<RecipePage> list({
+    int limit = 20,
+    int offset = 0,
+    String? query,
+    String? mealGroup,
+    String? mealTime,
+    Set<String> excludeAllergens = const {},
+  }) {
+    if (pending[query] case final request?) return request.future;
+    return super.list(
+      limit: limit,
+      offset: offset,
+      query: query,
+      mealGroup: mealGroup,
+      mealTime: mealTime,
+      excludeAllergens: excludeAllergens,
+    );
+  }
 }
 
 class _ReadingSettings extends AppSettings {
@@ -91,6 +129,75 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: home));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('search and category retain meal context and reset pagination', (
+    tester,
+  ) async {
+    final api = _FakeRecipeApi([recipe('1', '쌀죽'), recipe('2', '김치찌개')]);
+    await pump(
+      tester,
+      ServerRecipeList(
+        api: api,
+        settings: AppSettings(),
+        pickRecipe: true,
+        mealSlot: MealSlot.breakfast,
+      ),
+    );
+    expect(api.requests.single['time'], 'breakfast');
+    await tester.enterText(find.byKey(const Key('recipe-search')), '쌀죽');
+    await tester.tap(find.byTooltip('검색'));
+    await tester.pumpAndSettle();
+    expect(api.requests.last['query'], '쌀죽');
+    expect(find.text('레시피 1개'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('recipe-group-rice')));
+    await tester.pumpAndSettle();
+    expect(api.requests.last, {
+      'query': '쌀죽',
+      'group': 'rice',
+      'time': 'breakfast',
+      'offset': 0,
+    });
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const Key('recipe-group-rice')))
+          .selected,
+      isTrue,
+    );
+    await tester.enterText(find.byKey(const Key('recipe-search')), '없는요리');
+    await tester.tap(find.byTooltip('검색'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('조건에 맞는 요리가 없어요'), findsOneWidget);
+    expect(find.byKey(const Key('recipe-search')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('late search responses cannot replace a newer result', (
+    tester,
+  ) async {
+    final api = _DeferredRecipeApi([recipe('2', '새 검색 결과')]);
+    final slow = Completer<RecipePage>();
+    api.pending['느린 검색'] = slow;
+    await pump(tester, ServerRecipeList(api: api, settings: AppSettings()));
+    await tester.enterText(find.byKey(const Key('recipe-search')), '느린 검색');
+    await tester.tap(find.byTooltip('검색'));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('recipe-search')), '새 검색');
+    await tester.tap(find.byTooltip('검색'));
+    await tester.pumpAndSettle();
+    expect(find.text('새 검색 결과'), findsOneWidget);
+    slow.complete(
+      RecipePage(
+        items: [recipe('1', '오래된 결과')],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('오래된 결과'), findsNothing);
+    expect(find.text('새 검색 결과'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('서버 레시피 목록에서 상세로 이동한다', (tester) async {
     final api = _FakeRecipeApi([recipe('108', '오렌지와 당근 만남주스')]);
@@ -204,7 +311,11 @@ void main() {
     await pump(tester, ServerRecipeList(api: api, settings: AppSettings()));
 
     final more = find.byKey(const Key('server-recipe-more'));
-    await tester.scrollUntilVisible(more, 300);
+    await tester.scrollUntilVisible(
+      more,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(more);
     await tester.pumpAndSettle();
 
@@ -212,6 +323,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const Key('server-recipe-25')),
       300,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const Key('server-recipe-more')), findsNothing);
   });

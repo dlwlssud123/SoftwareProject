@@ -592,7 +592,7 @@ class _ProfileFormState extends State<ProfileForm> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  '버튼을 누르면 선택한 조건을 서버에 보내고 추천 결과를 저장해요.',
+                  '선택하신 조건에 맞는 요리를 추천해 드려요. 추천을 위해 선택한 조건을 전송하고 결과를 저장해요.',
                   style: TextStyle(fontSize: 13, color: muted),
                 ),
               ),

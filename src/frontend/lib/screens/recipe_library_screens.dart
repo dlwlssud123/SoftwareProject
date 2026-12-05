@@ -103,6 +103,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
               api: widget.recipes,
               settings: widget.settings,
               pickRecipe: true,
+              mealSlot: slot,
             ),
           ),
         );
@@ -145,7 +146,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('내 식단'),
+      title: const Text('내 식단표'),
       actions: [
         FutureBuilder<Map<MealSlot, PlanEntry>>(
           future: _plan,

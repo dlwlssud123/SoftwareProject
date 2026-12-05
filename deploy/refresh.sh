@@ -29,6 +29,35 @@ flock -n 9 || {
   exit 3
 }
 
+# Receive an approved key through stdin; never put it in argv or refresh logs.
+if [[ "${1:-}" == "--set-mafra-key" ]]; then
+  [[ $# == 1 ]] || { echo 'The --set-mafra-key mode does not accept other arguments.' >&2; exit 2; }
+  [[ -f "$root/.env" && ! -L "$root/.env" ]] || {
+    echo 'Server .env must be a regular file; MAFRA_API_KEY was not changed.' >&2
+    exit 1
+  }
+  mafra_key=
+  IFS= read -r mafra_key || [[ -n "$mafra_key" ]]
+  [[ "${#mafra_key}" -ge 32 && "${#mafra_key}" -le 512 && "$mafra_key" =~ ^[A-Za-z0-9+/=_-]+$ ]] || {
+    echo 'A valid MAFRA_API_KEY is required on stdin.' >&2
+    exit 2
+  }
+  mkdir -p -- "$root/backups"
+  backup="$root/backups/before-mafra-key-$(date -u +%Y%m%dT%H%M%SZ)-$$.env"
+  cp -p -- "$root/.env" "$backup"
+  chmod 600 -- "$backup"
+  temporary=$(mktemp "$root/.env.mafra.XXXXXX")
+  trap 'rm -f -- "$temporary"' EXIT
+  awk '!/^MAFRA_API_KEY=/' "$root/.env" > "$temporary"
+  [[ ! -s "$temporary" || "$(tail -c 1 "$temporary" | wc -l)" -eq 1 ]] || printf '\n' >> "$temporary"
+  printf 'MAFRA_API_KEY=%s\n' "$mafra_key" >> "$temporary"
+  chmod 600 -- "$temporary"
+  mv -f -- "$temporary" "$root/.env"
+  trap - EXIT
+  echo "MAFRA_API_KEY updated; previous server .env backed up to $backup"
+  exit 0
+fi
+
 compose=(docker compose --project-name "$project" --project-directory "$root" --env-file "$root/.env" --file "$root/compose.yaml")
 # Public data keys (from .env) and the import memory limit apply only to this one-off container.
 if [[ -f "$root/refresh.compose.yaml" ]]; then
@@ -43,6 +72,37 @@ db_container=$("${compose[@]}" ps --quiet db)
   echo "ValueFlow database service is not running." >&2
   exit 1
 }
+
+# EPIS is deliberately imported without running the general daily_refresh job:
+# that job reimports every source even when only one source was collected.
+if [[ "${1:-}" == "--epis-only" ]]; then
+  [[ $# == 1 ]] || { echo 'The --epis-only mode does not accept other arguments.' >&2; exit 2; }
+  [[ -f "$root/refresh.compose.yaml" ]] || {
+    echo "refresh.compose.yaml not found: EPIS API keys are not passed." >&2
+    exit 1
+  }
+  owner=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$db_container")
+  [[ "$owner" == "$root" ]] || { echo 'Database belongs to another deployment directory.' >&2; exit 1; }
+
+  mkdir -p -- "$root/backups"
+  backup="$root/backups/before-epis-recipes-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
+  "${compose[@]}" exec -T db sh -eu -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner' > "$backup.pending"
+  [[ -s "$backup.pending" ]] || { echo 'Database backup is empty; EPIS import stopped.' >&2; exit 1; }
+  mv -- "$backup.pending" "$backup"
+  echo "Database backup: $backup"
+
+  # Keep the approved source keys inside the one-off refresh container only.
+  epis_run=("${compose[@]}" run --rm --no-deps -T
+    --user "$(id -u):$(id -g)"
+    --volume "$root/data:/opt/valueflow/data:rw"
+    api)
+  "${epis_run[@]}" python -m agetech_data.refresh --source epis_recipes
+  "${epis_run[@]}" python -m app.jobs.import_epis_recipes --apply
+  "${epis_run[@]}" python -m app.jobs.import_epis_recipes --verify
+  echo 'EPIS import: applied and verified'
+  echo 'RAG index: not rebuilt (EPIS is not a RAG source)'
+  exit 0
+fi
 
 # Run daily_refresh in a one-off API container
 # -T ensures non-interactive execution for cron / CI

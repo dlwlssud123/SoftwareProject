@@ -169,57 +169,76 @@ class _FeedState extends State<_Feed> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('이웃 이야기')),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Notice('식사와 일상을 나눠 보세요. 이름·주소·전화번호·건강정보는 적지 마세요.'),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          key: const Key('community-write'),
-          onPressed: _write,
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('이야기 쓰기'),
+    appBar: AppBar(
+      title: const Text('이웃 이야기'),
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: '더 보기',
+          onSelected: (value) async {
+            if (value == 'privacy') {
+              await showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('개인정보 안내'),
+                  scrollable: true,
+                  content: const Text(
+                    '식사와 일상을 나눠 보세요. 이름·주소·전화번호·건강정보는 적지 마세요. 작성한 글은 다른 이용자가 볼 수 있어요.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('확인'),
+                    ),
+                  ],
+                ),
+              );
+              return;
+            }
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => _Identity(
+                  api: widget.api,
+                  child: _Blocks(api: widget.api),
+                ),
+              ),
+            );
+            if (mounted) _load();
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'blocks', child: Text('차단 관리')),
+            PopupMenuItem(value: 'privacy', child: Text('개인정보 안내')),
+          ],
         ),
-        const SizedBox(height: 8),
+      ],
+    ),
+    floatingActionButton: FloatingActionButton.extended(
+      key: const Key('community-write'),
+      onPressed: _write,
+      icon: const Icon(Icons.edit_outlined),
+      label: const Text('이야기 쓰기'),
+    ),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+      children: [
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
             for (final own in [false, true])
-              OutlinedButton(
-                onPressed: loading
+              ChoiceChip(
+                selected: own == mine,
+                label: Text(own ? '내 글' : '이웃 글'),
+                onSelected: loading
                     ? null
-                    : () {
+                    : (_) {
                         setState(() {
                           mine = own;
                           offset = 0;
                         });
                         _load();
                       },
-                child: Text(
-                  own == mine
-                      ? '✓ ${own ? '내 글' : '이웃 글'}'
-                      : own
-                      ? '내 글'
-                      : '이웃 글',
-                ),
               ),
-            OutlinedButton(
-              onPressed: () async {
-                await Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => _Identity(
-                      api: widget.api,
-                      child: _Blocks(api: widget.api),
-                    ),
-                  ),
-                );
-                if (mounted) _load();
-              },
-              child: const Text('차단 관리'),
-            ),
           ],
         ),
         if (!mine)

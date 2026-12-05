@@ -88,11 +88,18 @@ void main() {
   test('알레르기 제외는 서버 표기로 바꿔 같은 키를 반복해 보낸다', () async {
     final (api, adapter) = apiReturning(200, examples['empty_list'] as Object);
 
-    await api.list(query: '  죽 ', excludeAllergens: {'달걀', '우유'});
+    await api.list(
+      query: '  죽 ',
+      mealGroup: 'rice',
+      mealTime: 'dinner',
+      excludeAllergens: {'달걀', '우유'},
+    );
 
     final uri = adapter.lastRequest!.uri;
     expect(uri.queryParametersAll['exclude_allergens'], ['알류', '우유']);
     expect(uri.queryParameters['q'], '죽');
+    expect(uri.queryParameters['meal_group'], 'rice');
+    expect(uri.queryParameters['meal_time'], 'dinner');
   });
 
   test('빈 목록 표본은 항목 0개로 읽는다', () async {

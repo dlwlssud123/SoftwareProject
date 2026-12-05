@@ -28,6 +28,7 @@ class FoodRecord(ContractModel):
     food_id: UUID
     name: str
     category: str | None
+    description: str | None = None
     basis: FoodBasis
     nutrients: NutrientAmounts
     serving_ref_text: str | None

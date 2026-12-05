@@ -1,13 +1,13 @@
 from datetime import date
 
 from fastapi import APIRouter, Request, Response
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.auth import CurrentAuth, DbSession
 from app.core.errors import AppError
-from app.jobs.import_public_data import RECIPE_PROVIDER
+from app.core.recipe_sources import public_recipe_id, recipe_identity
 from app.models import MealPlanEntry, Recipe, RecipeRevision, ShoppingCheck
 from app.schemas.common import ErrorResponse, build_meta
 from app.schemas.meal_plan import (
@@ -55,6 +55,7 @@ def get_meal_plan(
                 RecipeRevision.id,
                 RecipeRevision.name,
                 Recipe.active_revision_id,
+                Recipe.provider,
             )
             .select_from(table)
             .join(RecipeRevision, RecipeRevision.id == table.recipe_revision_id)
@@ -66,12 +67,12 @@ def get_meal_plan(
     items = {
         slot: PlannedMeal(
             meal_slot=slot,
-            recipe_id=recipe_id,
+            recipe_id=public_recipe_id(provider, recipe_id),
             recipe_revision_id=revision_id,
             name=name,
             is_active=revision_id == active_id,
         )
-        for slot, recipe_id, revision_id, name, active_id in rows
+        for slot, recipe_id, revision_id, name, active_id, provider in rows
     }
     response.headers["Cache-Control"] = "no-store"
     return MealPlanResponse(
@@ -120,15 +121,14 @@ def save_daily_plan(
                 "MEAL_PLAN_CHANGED",
                 "저장된 식단이 바뀌었어요. 최신 식단을 확인한 뒤 다시 저장해 주세요.",
             )
-        source_ids = {item.recipe_id for item in payload.items}
+        identities = {recipe_identity(item.recipe_id) for item in payload.items}
         active = {
-            source_id: revision_id
-            for source_id, revision_id in db.execute(
-                select(Recipe.source_id, RecipeRevision.id)
+            public_recipe_id(provider, source_id): revision_id
+            for provider, source_id, revision_id in db.execute(
+                select(Recipe.provider, Recipe.source_id, RecipeRevision.id)
                 .join(RecipeRevision, Recipe.active_revision_id == RecipeRevision.id)
                 .where(
-                    Recipe.provider == RECIPE_PROVIDER,
-                    Recipe.source_id.in_(source_ids),
+                    tuple_(Recipe.provider, Recipe.source_id).in_(identities),
                     RecipeRevision.quality_status != "hold",
                 )
                 .order_by(Recipe.id)
@@ -204,14 +204,15 @@ def save_meal(
     auth: CurrentAuth,
     db: DbSession,
 ):
+    provider, source_id = recipe_identity(payload.recipe_id)
     try:
         lock_plan_owner(db, auth.user.id)
         active = db.execute(
             select(RecipeRevision.id, RecipeRevision.name)
             .join(Recipe, Recipe.active_revision_id == RecipeRevision.id)
             .where(
-                Recipe.provider == RECIPE_PROVIDER,
-                Recipe.source_id == payload.recipe_id,
+                Recipe.provider == provider,
+                Recipe.source_id == source_id,
                 RecipeRevision.quality_status != "hold",
             )
             .with_for_update(read=True, of=Recipe)

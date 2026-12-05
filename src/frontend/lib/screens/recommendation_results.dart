@@ -57,11 +57,6 @@ class RecommendationResults extends StatelessWidget {
               )
               .toList()
         : const <RecipeMatch>[];
-    final otherMeals = hasCookingPreference
-        ? meals.where(
-            (match) => match.softMatch != true && match.simpleMatch != true,
-          )
-        : meals;
     return Scaffold(
       key: Key(welfare ? 'welfare-results' : 'recipe-results'),
       appBar: AppBar(title: Text(welfare ? '복지 추천 결과' : '식단 추천 결과')),
@@ -163,19 +158,10 @@ class RecommendationResults extends StatelessWidget {
           ],
           if (hasCookingPreference && preferredMeals.isEmpty)
             const Notice('선택한 조리 조건에 맞는 메뉴를 찾지 못했어요.'),
-          if (preferredMeals.isNotEmpty) const SectionTitle('조리 조건을 반영한 메뉴'),
-          for (final match in preferredMeals)
+          for (final match in meals)
             _RecipeCard(
               match: match,
-              library: library,
-              settings: settings,
-              showAllergyNotice: hasAllergyFilter,
-            ),
-          if (hasCookingPreference && otherMeals.isNotEmpty)
-            const SectionTitle('다른 추천 메뉴'),
-          for (final match in otherMeals)
-            _RecipeCard(
-              match: match,
+              time: time,
               library: library,
               settings: settings,
               showAllergyNotice: hasAllergyFilter,
@@ -192,7 +178,7 @@ class RecommendationResults extends StatelessWidget {
           Text(
             welfare
                 ? '출처: 복지로 중앙부처복지서비스 API\n전국 사업을 안내해요. 지역별 추가 사업은 포함하지 않아요.'
-                : '출처: 식품안전나라 COOKRCP01 API\n알레르기 표기는 재료명 기반이며 원문도 확인해 주세요.',
+                : '공공데이터로 제공된 요리를 추천해 드려요.\n각 요리에서 출처와 알레르기 재료를 확인해 주세요.',
             style: const TextStyle(fontSize: 13, height: 1.6, color: muted),
           ),
         ],
@@ -245,11 +231,13 @@ class _RecipeImage extends StatelessWidget {
 class _RecipeCard extends StatelessWidget {
   const _RecipeCard({
     required this.match,
+    required this.time,
     required this.settings,
     required this.showAllergyNotice,
     this.library,
   });
   final RecipeMatch match;
+  final MealTime time;
   final RecipeLibraryApi? library;
   final AppSettings settings;
   final bool showAllergyNotice;
@@ -270,6 +258,7 @@ class _RecipeCard extends StatelessWidget {
             MaterialPageRoute<void>(
               builder: (_) => RecipeDetail(
                 recipe: r,
+                initialSlot: MealSlot.values.byName(time.name),
                 library: library,
                 settings: settings,
                 seasonal: match.seasonal,
@@ -513,10 +502,12 @@ class RecipeDetail extends StatelessWidget {
     this.seasonal = const [],
     this.showAllergyNotice = false,
     this.library,
+    this.initialSlot,
     super.key,
   });
   final Recipe recipe;
   final RecipeLibraryApi? library;
+  final MealSlot? initialSlot;
   final AppSettings settings;
   final List<SeasonalIngredient> seasonal;
   final bool showAllergyNotice;
@@ -547,6 +538,7 @@ class RecipeDetail extends StatelessWidget {
         if (recipe.fromServer && library != null)
           RecipeActions(
             api: library!,
+            initialSlot: initialSlot,
             recipe: RecipeChoice(
               recipe.id,
               recipe.name,
@@ -693,12 +685,9 @@ class RecipeDetail extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         TextButton.icon(
-          onPressed: () => openLink(
-            context,
-            Uri.parse('https://www.foodsafetykorea.go.kr/'),
-          ),
+          onPressed: () => openLink(context, recipe.sourceUrl),
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
-          label: const Text('출처: 식품안전나라'),
+          label: Text('출처: ${recipe.sourceLabel}'),
         ),
       ],
     ),

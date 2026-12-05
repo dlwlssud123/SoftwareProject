@@ -32,6 +32,7 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.recipe_sources import RECIPE_PROVIDERS, public_recipe_id
 from app.models import (
     DataImportRun,
     Recipe,
@@ -164,7 +165,10 @@ def load_active_recipes(session: Session) -> ActiveRecipes:
             RecipeRevision.name,
             RecipeRevision.category,
             RecipeRevision.quality_status,
-        ).join(RecipeRevision, RecipeRevision.id == Recipe.active_revision_id)
+            Recipe.provider,
+        )
+        .join(RecipeRevision, RecipeRevision.id == Recipe.active_revision_id)
+        .where(Recipe.provider.in_(RECIPE_PROVIDERS))
     ).all()
     ingredients: dict[uuid.UUID, list[dict]] = {}
     for revision_id, parsed in session.execute(
@@ -182,7 +186,9 @@ def load_active_recipes(session: Session) -> ActiveRecipes:
         name,
         category,
         status,
+        provider,
     ) in sorted(revisions, key=lambda row: (len(row[0]), row[0])):
+        source_id = public_recipe_id(provider, source_id)
         records.append(
             {
                 "recipe_id": source_id,

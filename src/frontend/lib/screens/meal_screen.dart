@@ -162,8 +162,8 @@ class _MealScreenState extends State<MealScreen> {
         if (widget.recipeApi case final recipes?) ...[
           FeatureTile(
             key: const Key('meal-plan-start'),
-            title: '하루 식단표 만들기',
-            subtitle: '날짜별로 아침·점심·저녁 메뉴를 담아요',
+            title: '내 식단표',
+            subtitle: '저장한 식단을 보고 새 식단을 만들어요',
             icon: Icons.calendar_month_outlined,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -197,7 +197,7 @@ class _MealScreenState extends State<MealScreen> {
         FeatureTile(
           key: const Key('server-recipes-start'),
           title: '전체 레시피 보기',
-          subtitle: '서버의 레시피 목록에서 찾아봐요',
+          subtitle: '다양한 요리와 조리법을 찾아봐요',
           icon: Icons.menu_book_outlined,
           color: const Color(0xFFB85A00),
           onTap: () => Navigator.of(context).push(
@@ -227,7 +227,7 @@ class _MealScreenState extends State<MealScreen> {
         ),
       const SizedBox(height: 8),
       Text(
-        _mealApi == null ? '식품안전나라 API 데이터 · 추천 규칙은 발표용 예시' : '식품안전나라 API 데이터',
+        _mealApi == null ? '공공데이터 요리 · 추천 규칙은 발표용 예시' : '공공데이터 요리 추천',
         style: const TextStyle(fontSize: 13, color: muted),
       ),
     ],

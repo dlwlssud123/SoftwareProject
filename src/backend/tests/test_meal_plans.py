@@ -98,8 +98,15 @@ def test_read_plan_preserves_saved_revision_and_orders_slots(client, plan_sessio
     user, db = plan_session
     breakfast_id, lunch_id = uuid4(), uuid4()
     db.execute.return_value.all.return_value = [
-        ("lunch", "2", lunch_id, "단호박죽", None),
-        ("breakfast", "1", breakfast_id, "쌀죽", breakfast_id),
+        ("lunch", "2", lunch_id, "단호박죽", None, "foodsafetykorea:COOKRCP01"),
+        (
+            "breakfast",
+            "1",
+            breakfast_id,
+            "쌀죽",
+            breakfast_id,
+            "foodsafetykorea:COOKRCP01",
+        ),
     ]
     response = client.get(DAY)
     assert response.status_code == 200
