@@ -149,6 +149,36 @@ def build(input_path: Path, source_meta_path: Path | None, corrections_path: Pat
     }
 
 
+EPIS_CUISINE = "한식"   # DB import_epis_recipes 가 게시하는 농정원 레시피(그 밖의 나라 요리는 적재하지 않음)
+
+
+def build_epis(input_path: Path) -> dict:
+    """농정원 전체 수집본 → 한식 레시피 계약 레코드(recipe_id = 공개 ID 'epis:N').
+
+    DB import_epis_recipes 와 같은 행(recipes.epis.effective_recipe)으로 만들어 source.effective_sha256 이
+    recipe_revisions.effective_sha256 과 같다 — RAG 청크를 게시 판본에 잇는 값."""
+    from agetech_data.recipes.epis import PROVIDER, effective_recipe, validate_snapshot
+
+    content = input_path.read_bytes()
+    items, meta = validate_snapshot(json.loads(content.decode("utf-8-sig")))
+    source = {"provider": PROVIDER, "service": "EPIS_RECIPE",
+              "fetched_at": meta.get("fetched_at") or meta.get("fetchedAt")}
+    records = []
+    for item in items:
+        if clean_text(item["basic"].get("NATION_NM")) != EPIS_CUISINE:
+            continue
+        row = effective_recipe(item)
+        rec = to_api_record(check_recipe(row), row, source)
+        rec["source"].update(raw_sha256=sha256_json(item), effective_sha256=sha256_json(row))
+        records.append(rec)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "contract": "docs/data/recipe_contract.md",
+        "input": {"path": _rel(input_path), "sha256": hashlib.sha256(content).hexdigest()},
+        "records": records,
+    }
+
+
 def sample_payload(result: dict) -> dict:
     samples, missing = select_samples(result["records"])
     return {

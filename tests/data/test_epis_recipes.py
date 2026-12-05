@@ -210,3 +210,24 @@ def test_failed_cli_preserves_previous_snapshot(tmp_path, monkeypatch):
     monkeypatch.setattr(client, "load_secret", lambda _: "unit-test-only")
     assert client.main(["--output", str(path)]) == 1
     assert path.read_text(encoding="utf-8") == "last-good"
+
+
+def test_contract_records_are_korean_only_with_public_id_and_db_row_hash(tmp_path):
+    # RAG 청크가 DB 게시 판본(recipe_revisions.effective_sha256)에 이어지는 값
+    import hashlib
+
+    from agetech_data.recipes.contract import build_epis
+    from agetech_data.textutil import sha256_json
+
+    payload = collected()
+    path = tmp_path / "epis.json"
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    result = build_epis(path)
+    items, _ = validate_snapshot(payload)
+    [rec] = result["records"]
+    korean = next(i for i in items if i["basic"]["NATION_NM"] == "한식")
+    assert (rec["recipe_id"], rec["name"]) == ("epis:1", "검증닭고기덮밥")
+    assert rec["source"]["effective_sha256"] == sha256_json(effective_recipe(korean))
+    assert rec["source"]["raw_sha256"] == sha256_json(korean)
+    assert (rec["source"]["service"], rec["source"]["fetched_at"]) == ("EPIS_RECIPE", payload["meta"]["fetched_at"])
+    assert result["input"]["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()

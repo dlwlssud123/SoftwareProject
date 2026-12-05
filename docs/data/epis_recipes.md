@@ -6,7 +6,7 @@
 
 세 API에 각각 활용승인이 필요하다. 인증키는 루트 `.env` 또는 실행 환경에 설정하며 명령행 인자나 버전 관리 파일에 넣지 않는다.
 
-운영 서버 갱신 컨테이너는 서버 `.env`의 `MAFRA_API_KEY`와 선택적인 상세 API별 키를 사용한다. 값은 서버 `.env`에 별도로 설정하며 API 컨테이너의 상시 환경에는 전달하지 않는다. 키를 서버에 설치할 때는 GitHub Actions `Public Data Refresh`의 `epis_key_setup` 모드를 사용한다. 승인된 키를 `development` 환경의 임시 `MAFRA_API_KEY` 비밀로 전달하고, 전용 SSH 키와 엄격한 호스트 검증을 거쳐 서버 `.env`에 기록한다. 이 모드는 기존 `.env`를 `backups/`에 권한 600으로 백업하며 키를 로그나 명령행에 남기지 않는다. 설치가 끝나면 임시 GitHub 비밀을 삭제한다. 키 설정 후 `epis_only`를 수동 실행하면 DB 백업을 만든 뒤 EPIS만 수집·적재·검증한다. 일반 공개 데이터 import나 RAG 재색인은 실행하지 않는다. 기본 예약 실행에는 EPIS가 포함되지 않는다.
+운영 서버 갱신 컨테이너는 서버 `.env`의 `MAFRA_API_KEY`와 선택적인 상세 API별 키를 사용한다. 값은 서버 `.env`에 별도로 설정하며 API 컨테이너의 상시 환경에는 전달하지 않는다. 키를 서버에 설치할 때는 GitHub Actions `Public Data Refresh`의 `epis_key_setup` 모드를 사용한다. 승인된 키를 `development` 환경의 임시 `MAFRA_API_KEY` 비밀로 전달하고, 전용 SSH 키와 엄격한 호스트 검증을 거쳐 서버 `.env`에 기록한다. 이 모드는 기존 `.env`를 `backups/`에 권한 600으로 백업하며 키를 로그나 명령행에 남기지 않는다. 설치가 끝나면 임시 GitHub 비밀을 삭제한다. 키 설정 후 `epis_only`를 수동 실행하면 DB 백업을 만든 뒤 EPIS만 수집·적재·검증하고, 바뀐 판본의 재료 영양을 다시 계산(`map_recipe_foods --apply`·`--verify`)한 뒤 기존 RAG 색인을 새 판본에 다시 연결(`load_rag_index --apply`)한다(12/06부터). 일반 공개 데이터 import와 임베딩은 실행하지 않으므로, 새로 생기거나 내용이 바뀐 농정원 레시피는 다음 전체 갱신 때 색인된다. 기본 예약 실행에는 EPIS가 포함되지 않는다.
 
 - 기본정보: `MAFRA_API_KEY`, 서비스 `Grid_20150827000000000226_1`
 - 재료: `MAFRA_INGREDIENT_API_KEY` 또는 기본 키, 서비스 `Grid_20150827000000000227_1`

@@ -231,6 +231,36 @@ def test_source_view_rejects_old_chunks_after_same_raw_is_revalidated(
             assert db.scalar(query) == 0
 
 
+def test_published_epis_recipes_are_rag_sources_under_their_public_id(rag_db, tmp_path):
+    # agetech_data.rag.index builds EPIS chunks with the public ID and the effective row hash;
+    # the loader binds them through this view exactly like COOKRCP01 recipes.
+    from agetech_data.rag.chunks import build_chunks
+    from agetech_data.recipes.contract import build_epis
+    from test_epis_import import epis_snapshot
+
+    from app.jobs import import_epis_recipes
+
+    path = epis_snapshot(tmp_path)
+    with Session(rag_db, expire_on_commit=False) as db:
+        with db.begin():
+            importer.apply_import(db, import_epis_recipes.prepare_import(path))
+        with db.begin():
+            rows = db.execute(
+                text(
+                    "SELECT source_id, record_sha256, row_sha256 FROM rag_source_active "
+                    "WHERE source_type = 'recipe'"
+                )
+            ).all()
+            revision = db.scalar(select(RecipeRevision))
+    chunks = build_chunks(None, None, epis_payload=build_epis(path))
+    assert [tuple(r) for r in rows] == [
+        ("epis:1", revision.fingerprint, revision.effective_sha256)
+    ]
+    assert {c.source_id for c in chunks} == {"epis:1"}
+    assert {c.source_record_sha256 for c in chunks} == {revision.effective_sha256}
+    assert all(c.data_version.startswith("epis_recipes:") for c in chunks)
+
+
 def test_migration_downgrade_drops_rag_objects_and_upgrade_restores_them(rag_db):
     schema = rag_db.scalar(text("SELECT current_schema()"))
 

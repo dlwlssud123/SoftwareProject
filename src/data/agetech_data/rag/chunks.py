@@ -332,8 +332,10 @@ def _version(input_meta: dict | None, label: str) -> str:
 
 
 def build_chunks(welfare_payload: dict | None, recipe_payload: dict | None,
-                 max_chars: int = MAX_CHARS, seasonal: tuple[list[dict], str] | None = None) -> list[Chunk]:
-    """정제 파일 내용(welfare_elderly.json, recipes_api_all.json)과 이달의 식재료 행(seasonal_rows, 판본) → 전체 청크.
+                 max_chars: int = MAX_CHARS, seasonal: tuple[list[dict], str] | None = None,
+                 epis_payload: dict | None = None) -> list[Chunk]:
+    """정제 파일 내용(welfare_elderly.json, recipes_api_all.json)과 이달의 식재료 행(seasonal_rows, 판본),
+    농정원 레시피(recipes.contract.build_epis — 같은 'recipe' 청크, source_id 'epis:N') → 전체 청크.
     순서는 원천·ID 순으로 고정."""
     chunks: list[Chunk] = []
     if welfare_payload:
@@ -341,9 +343,11 @@ def build_chunks(welfare_payload: dict | None, recipe_payload: dict | None,
         versions = {src: _version(inputs.get(src), f"welfare_{src}") for src in ("central", "local")}
         for rec in sorted(welfare_payload["records"], key=lambda r: (r["source"], r["serv_id"])):
             chunks += welfare_chunks(rec, versions[rec["source"]], max_chars)
-    if recipe_payload:
-        version = _version(recipe_payload.get("input"), "recipes")
-        for rec in sorted(recipe_payload["records"], key=lambda r: (len(str(r["recipe_id"])), str(r["recipe_id"]))):
+    for payload, label in ((recipe_payload, "recipes"), (epis_payload, "epis_recipes")):
+        if not payload:
+            continue
+        version = _version(payload.get("input"), label)
+        for rec in sorted(payload["records"], key=lambda r: (len(str(r["recipe_id"])), str(r["recipe_id"]))):
             chunks += recipe_chunks(rec, version, max_chars)
     if seasonal:
         rows, version = seasonal
