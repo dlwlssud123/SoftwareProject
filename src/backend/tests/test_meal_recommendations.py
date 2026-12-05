@@ -320,7 +320,7 @@ def test_recommendations_use_own_profile_and_confirmed_history(
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
         data = response.json()["data"]
-        assert data["rules_version"] == "meal-rules-8"
+        assert data["rules_version"] == "meal-rules-9"
         run_id = UUID(data["recommendation_id"])
         run = db.get(RecommendationRun, run_id)
         assert run.user_id == UUID(user["user_id"])
@@ -476,6 +476,76 @@ def test_recommendations_use_own_profile_and_confirmed_history(
             "data"
         ]["items"][0]["item"]["recipe_id"]
         assert len({first_id, next_id, third_id}) == 3
+
+
+def test_daily_rotation_uses_only_own_same_day_other_meals(
+    pg_connection, client, tmp_path
+):
+    rows = [
+        ("1", "닭고기감자덮밥", "닭고기 100g, 감자 100g, 쌀 100g", "밥"),
+        ("2", "달걀볶음밥", "쌀 100g, 달걀 30g, 감자 10g", "밥"),
+        ("3", "콩나물밥", "쌀 100g, 콩나물 35g, 닭고기 20g", "밥"),
+        ("4", "사과 케이크", "사과 50g, 밀가루 35g", "후식"),
+        ("5", "마마무스프", "콩 100g, 양파 30g", "일품"),
+    ]
+    path = snapshot(
+        tmp_path,
+        rows=[
+            {
+                "RCP_SEQ": source_id,
+                "RCP_NM": name,
+                "RCP_PARTS_DTLS": ingredients,
+                "RCP_PAT2": category,
+                "MANUAL01": "1. 재료를 익힌다.",
+            }
+            for source_id, name, ingredients, category in rows
+        ],
+    )
+    with Session(pg_connection, expire_on_commit=False) as db:
+        client.app.dependency_overrides[get_db] = lambda: db
+        apply_import(
+            db, prepare_import("recipes", path, corrections_path=corrections(tmp_path))
+        )
+        _, headers = guest(client)
+        _, other_headers = guest(client)
+
+        def recommend_at(meal_time, user_headers):
+            response = client.post(
+                PATH,
+                headers=user_headers,
+                json={
+                    "meal_time": meal_time,
+                    "simple_cooking": True,
+                    "preferred_ingredients": ["닭고기", "감자"],
+                    "limit": 1,
+                },
+            )
+            assert response.status_code == 200
+            return response.json()["data"]
+
+        results = [
+            recommend_at(meal, headers) for meal in ("breakfast", "lunch", "dinner")
+        ]
+        assert _names(results[0]) == ["닭고기감자덮밥"]
+        assert len({name for result in results for name in _names(result)}) == 3
+        assert all(
+            result["items"][0]["matched_preferences"] == ["simple_cooking"]
+            for result in results
+        )
+        other_breakfast = recommend_at("breakfast", other_headers)
+        assert _names(other_breakfast) == ["닭고기감자덮밥"]
+        previous_day = datetime.now(KOREA_TIMEZONE).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ) - timedelta(seconds=1)
+        db.get(
+            RecommendationRun, UUID(other_breakfast["recommendation_id"])
+        ).evaluated_at = previous_day
+        db.commit()
+        assert _names(recommend_at("lunch", other_headers)) == ["닭고기감자덮밥"]
+
+        snack = recommend_at("snack", headers)
+        assert _names(snack) == ["사과케이크"]
+        assert not snack["warnings"]
 
 
 def _names(data):

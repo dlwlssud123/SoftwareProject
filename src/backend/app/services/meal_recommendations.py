@@ -24,7 +24,7 @@ from app.services.recipe_suitability import (
     suitable_for_meal,
 )
 
-RULES_VERSION = "meal-rules-8"
+RULES_VERSION = "meal-rules-9"
 # Compare the portion-free values of the ingredient-based nutrition
 # (food_nutrition_contract.md 3.2). The public per-serving figures have no
 # serving basis and the ingredient lists feed different numbers of people, so
@@ -87,6 +87,14 @@ def _preference_key(name: str) -> str:
     )
 
 
+def _featured_keys(rows: Iterable[tuple[str, str]]) -> tuple[set[str], set[str]]:
+    ids, names = set(), set()
+    for recipe_id, name in rows:
+        ids.add(recipe_id)
+        names.add(_key(name))
+    return ids, names
+
+
 @dataclass
 class Candidate:
     record: RecipeRecord
@@ -97,6 +105,8 @@ class Candidate:
     simple_match: bool
     familiar: bool = False
     was_featured: bool = False
+    featured_at_other_meal: bool = False
+    has_favorite: bool = False
 
 
 def _is_soft_menu(record: RecipeRecord) -> bool:
@@ -135,6 +145,7 @@ def recommend(
     seed: str | None = None,
     *,
     variation_seed: str = "",
+    other_meal_featured: Iterable[tuple[str, str]] = (),
 ) -> list[Candidate]:
     excluded_names = (*payload.exclude_ingredients, *preferences.excluded_ingredients)
     exclusions = {
@@ -161,10 +172,8 @@ def recommend(
     recent = {
         key for name in recent_foods for key in _ingredient_keys(name.partition(",")[0])
     }
-    featured_ids, featured_names = set(), set()
-    for source_id, name in recently_featured:
-        featured_ids.add(source_id)
-        featured_names.add(_key(name))
+    featured_ids, featured_names = _featured_keys(recently_featured)
+    other_ids, other_names = _featured_keys(other_meal_featured)
     pool = []
     for record in records:
         if not suitable_for_meal(record, payload.meal_time):
@@ -246,6 +255,8 @@ def recommend(
                 simple_match,
                 familiar,
                 was_featured,
+                record.recipe_id in other_ids or _key(record.name) in other_names,
+                bool(favorites),
             )
         )
 
@@ -275,14 +286,26 @@ def recommend(
             if payload.simple_cooking
             else pool
         ) or pool
+        # Rotate inside the eligible pool before choosing a familiar or new dish.
+        # A repeated quick meal still beats a complex meal for quick requests.
+        available = [
+            entry for entry in available if not entry.was_featured
+        ] or available
+        fresh = [entry for entry in available if not entry.featured_at_other_meal]
+        # For the first result, keep the normal scoring pool if rotating would
+        # remove every match for the user's preferred ingredients.
+        if (
+            results
+            or not any(entry.has_favorite for entry in available)
+            or any(entry.has_favorite for entry in fresh)
+        ):
+            available = fresh or available
         # Two familiar dishes followed by one discovery, when both groups exist.
         # All candidates have already passed meal-time and exclusion checks.
         familiar_slot = len(results) % 3 != 2
         eligible = [
             entry for entry in available if entry.familiar == familiar_slot
         ] or available
-        fresh = [entry for entry in eligible if not entry.was_featured]
-        eligible = fresh or eligible
         best = min(
             eligible,
             key=lambda entry: (

@@ -9,7 +9,7 @@ import re
 from app.schemas.catalog import RecipeRecord
 
 GROUPS = ("rice", "soup", "noodles", "protein", "side", "dessert")
-_DESSERT = (
+_DESSERT_ENDINGS = (
     "핫도그",
     "잡곡강정",
     "쌀강정",
@@ -17,8 +17,6 @@ _DESSERT = (
     "빙수",
     "쿠키",
     "케이크",
-    "무스",
-    "테린",
     "아이스크림",
     "푸딩",
     "초콜릿",
@@ -123,6 +121,10 @@ _UNFAMILIAR = (
     "스테이크",
 )
 _HARD_METHODS = ("튀기", "오븐", "훈제", "숙성", "발효")
+_HANDS_ON_PREPARATION = re.compile(
+    r"반죽(?:할|하|한|해|을만들)|반죽을.{0,16}(?:치대|치댄|밀어)"
+    r"|육수(?:를)?(?:직접)?(?:우려|우리|낸다|내어|내고|끓여만들)"
+)
 _SPECIAL_INGREDIENTS = (
     "생크림",
     "휘핑크림",
@@ -142,7 +144,9 @@ def name_key(name: str) -> str:
 
 def recipe_group(record: RecipeRecord) -> str:
     name = name_key(record.name)
-    if record.category == "후식" or any(word in name for word in _DESSERT):
+    # Mousse and terrine can be savory, and a short substring can belong
+    # to a different dish entirely (후무스, 마마무스프, 잡곡강정밥).
+    if record.category == "후식" or name.endswith(_DESSERT_ENDINGS):
         return "dessert"
     if record.category == "국&찌개" or name.endswith(
         ("국", "탕", "찌개", "전골", "스프", "수프")
@@ -253,6 +257,8 @@ def simple_meal(record: RecipeRecord) -> bool:
     method = record.cooking_method or ""
     steps = " ".join(step.text for step in record.steps)
     if any(word in method or word in steps for word in _HARD_METHODS):
+        return False
+    if any(_HANDS_ON_PREPARATION.search(name_key(step.text)) for step in record.steps):
         return False
     if any(
         word in item.name
