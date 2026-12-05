@@ -26,20 +26,23 @@ def load_questions(path: Path = paths.RAG_EVAL_QUESTIONS) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def is_gold_title(q: dict, source_type: str, title: str) -> bool:
+    """레시피·제철 질문: 이 자료 제목이 정답 규칙(name_any / name_all / names)에 맞는지. 복지·정답 없음은 False."""
+    if q["kind"] == "recipe" and source_type == "recipe":
+        any_, all_ = q.get("name_any"), q.get("name_all")
+        return bool((any_ and any(w in title for w in any_)) or (all_ and all(w in title for w in all_)))
+    if q["kind"] == "seasonal" and source_type == "seasonal":
+        # 같은 식재료가 여러 달에 나오면(source_id 가 달라도) 이름이 같으면 정답. 제목은 '<달>월 <이름>'
+        return title.split(" ", 1)[-1] in set(q.get("names", []))
+    return False
+
+
 def gold_ids(q: dict, chunks: list[dict]) -> set[tuple[str, str]]:
     """(원천 묶음, source_id) 집합. 원천 묶음은 'welfare' / 'recipe' / 'seasonal'."""
     if q["kind"] == "welfare":
         return {("welfare", i) for i in q.get("ids", [])}
-    if q["kind"] == "recipe":
-        titles = {c["source_id"]: c["title"] for c in chunks if c["source_type"] == "recipe"}
-        any_, all_ = q.get("name_any"), q.get("name_all")
-        return {("recipe", sid) for sid, t in titles.items()
-                if (any_ and any(w in t for w in any_)) or (all_ and all(w in t for w in all_))}
-    if q["kind"] == "seasonal":     # 같은 식재료가 여러 달에 나오면(source_id 가 달라도) 이름이 같으면 정답
-        names = set(q.get("names", []))
-        return {("seasonal", c["source_id"]) for c in chunks
-                if c["source_type"] == "seasonal" and c["title"].split(" ", 1)[1] in names}
-    return set()
+    return {(c["source_type"], c["source_id"]) for c in chunks
+            if is_gold_title(q, c["source_type"], c["title"])}
 
 
 def _group(source_type: str) -> str:

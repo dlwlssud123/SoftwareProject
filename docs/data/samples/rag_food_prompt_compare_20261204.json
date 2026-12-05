@@ -1,0 +1,2784 @@
+{
+ "about": "AI 도우미 요리 답 프롬프트 배포 전 비교 (2026-12-04, 최재영). 질문 20개마다 근거 5개를 한 번 뽑아 두고, 백엔드 food_rag.answer(인용 검사·URL 제거·일반 답 전환 그대로)에 옛 프롬프트(origin/main)와 고친 프롬프트를 같은 근거로 넣어 서버와 같은 NVIDIA 모델 설정(temperature 0.1)으로 불렀다. 판정은 근거 원문과 대조한 사람 판정.",
+ "method": {
+  "questions": "src/data/agetech_data/resources/rag_eval_questions.json 의 recipe 14·seasonal 6 (none 6문항은 1위 유사도가 0.53 아래라 요리 근거 경로를 타지 않아 뺌)",
+  "retrieval": "로컬 인덱스(data/processed/rag, index_version 20261129T165412Z, KURE-v1) — 요리 자료만, 자료당 가장 가까운 청크 1개, 상위 5 (서버 docs/data/sql/rag_search.sql 과 같은 조건). 서버 12/04 인덱스와 청크가 일부 다를 수 있으나 두 프롬프트는 같은 근거를 받는다.",
+  "name_only": "인용 번호를 뺀 답이 근거 제목과 같거나 12자 이하",
+  "verdicts": "ok 맞음 · partial 일부 맞음(자료에 없는 말·바꾼 말) · wrong 틀림(자료와 다르거나 지어낸 조리법·잘못 인용). 판정은 old A·B, v4, v5 A·B만. v1~v3은 문제 사례만 note에."
+ },
+ "variants": {
+  "old": "origin/main 프롬프트 그대로 — '짧고 친절하게', '자료의 요리 이름을 그대로', 예시 {\"answer\":\"... [1]\"}",
+  "v1": "'두세 문장', '자료에 적힌 주재료와 만드는 법의 핵심을 한두 문장으로, 요리 이름만 답하지 않기', '고르는 법·보관법은 자료 표현 그대로', 빈칸 틀 예시 '(요리 이름)을 추천해요 [1]. (주재료)를 (만드는 법의 핵심) 만들어요.'",
+  "v2": "v1 + '그 내용이 실제로 적힌 자료의 번호만 붙이고, 다른 식재료 자료 내용을 질문한 식재료 것처럼 옮기지 않기'",
+  "v3": "v2에서 예시를 옛 프롬프트처럼 '... [1]'로 비움",
+  "v4": "v2 + 실제 자료로 쓴 예시 두 개(고등어된장구이 추천, 11월 배추 보관법) — 빈칸 틀 대신",
+  "v5": "v4에서 만드는 법 대신 '그 요리의 주재료와 조리법(찌기·굽기 등)을 한 문장으로, 자세한 만드는 법은 레시피 화면에서, 재료가 자료에 없으면 이름만'"
+ },
+ "decision": "프롬프트는 그대로 둔다(old). 길게 쓰게 하면 이름 한 줄은 없어지지만 조리법·재료를 옮기다 틀리는 답이 늘었다 (두 번 합계 old 맞음 33·일부 5·틀림 0 / v5 25·9·1). 앱은 답 아래 근거 카드로 레시피를 보여 준다.",
+ "questions": {
+  "R01": {
+   "q": "이가 시원찮아서 부드럽게 넘어가는 두부 반찬 뭐 있을까",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.5836,
+     "recipe:243:all:1",
+     "두부말이찜"
+    ],
+    [
+     2,
+     0.5807,
+     "recipe:628:all:1",
+     "삼색샐러드와두부구이"
+    ],
+    [
+     3,
+     0.5805,
+     "recipe:249:all:1",
+     "해산물두부샌드"
+    ],
+    [
+     4,
+     0.5802,
+     "recipe:960:all:1",
+     "두부 샌드위치"
+    ],
+    [
+     5,
+     0.5707,
+     "recipe:231:all:1",
+     "두부달걀덮밥"
+    ]
+   ]
+  },
+  "R02": {
+   "q": "속이 안 좋을 때 끓여 먹을 죽 좀 알려 줘",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.592,
+     "recipe:431:all:1",
+     "미역전복죽"
+    ],
+    [
+     2,
+     0.5837,
+     "recipe:1023:all:1",
+     "씨앗죽"
+    ],
+    [
+     3,
+     0.5643,
+     "recipe:333:all:1",
+     "바다향이 풍부한 전복죽"
+    ],
+    [
+     4,
+     0.5616,
+     "seasonal:m5-62:intake:3",
+     "5월 죽순"
+    ],
+    [
+     5,
+     0.5593,
+     "recipe:932:all:1",
+     "흑임자 두부국"
+    ]
+   ]
+  },
+  "R03": {
+   "q": "미역국 맛있게 끓이는 법",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6754,
+     "recipe:3013:all:1",
+     "미역 미소국"
+    ],
+    [
+     2,
+     0.675,
+     "recipe:787:all:1",
+     "미역 조랭이 떡국"
+    ],
+    [
+     3,
+     0.6748,
+     "recipe:3062:all:1",
+     "마들깨미역국"
+    ],
+    [
+     4,
+     0.672,
+     "recipe:3065:all:1",
+     "감자미역국"
+    ],
+    [
+     5,
+     0.6652,
+     "recipe:2952:all:1",
+     "바지락 미역국"
+    ]
+   ]
+  },
+  "R04": {
+   "q": "냉장고에 고등어가 있는데 뭘 해 먹지",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.626,
+     "recipe:3769:all:1",
+     "고등어 묵말랭이 냉소바"
+    ],
+    [
+     2,
+     0.6228,
+     "recipe:358:all:1",
+     "고등어카레탕수"
+    ],
+    [
+     3,
+     0.622,
+     "recipe:713:all:1",
+     "고등어된장구이"
+    ],
+    [
+     4,
+     0.6199,
+     "recipe:1036:all:1",
+     "고등어 강정"
+    ],
+    [
+     5,
+     0.6186,
+     "recipe:873:all:1",
+     "고등어구이"
+    ]
+   ]
+  },
+  "R05": {
+   "q": "단호박으로 만드는 달달한 거",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6439,
+     "recipe:3189:all:1",
+     "단호박 호밀빵"
+    ],
+    [
+     2,
+     0.6352,
+     "recipe:1116:all:1",
+     "단호박몽블랑"
+    ],
+    [
+     3,
+     0.6337,
+     "recipe:3244:all:1",
+     "치즈 단호박"
+    ],
+    [
+     4,
+     0.626,
+     "recipe:338:all:1",
+     "단호박약식"
+    ],
+    [
+     5,
+     0.6246,
+     "recipe:2964:all:1",
+     "단호박 마전"
+    ]
+   ]
+  },
+  "R06": {
+   "q": "된장 풀어서 끓이는 국이나 찌개",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6045,
+     "recipe:137:all:1",
+     "된장 두부찌개"
+    ],
+    [
+     2,
+     0.5843,
+     "recipe:295:all:1",
+     "해물순두부된장찌개"
+    ],
+    [
+     3,
+     0.5783,
+     "recipe:37:all:1",
+     "된장국"
+    ],
+    [
+     4,
+     0.5708,
+     "recipe:287:all:1",
+     "된장냉국"
+    ],
+    [
+     5,
+     0.5657,
+     "recipe:292:all:1",
+     "산나물된장찌개"
+    ]
+   ]
+  },
+  "R07": {
+   "q": "콩나물 넣고 하는 요리",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6415,
+     "seasonal:m9-90:intake:4",
+     "9월 콩나물"
+    ],
+    [
+     2,
+     0.6285,
+     "recipe:2977:all:1",
+     "얼큰 콩나물 수제비"
+    ],
+    [
+     3,
+     0.6215,
+     "seasonal:m3-31:intake:3",
+     "3월 묵은나물"
+    ],
+    [
+     4,
+     0.6194,
+     "recipe:462:all:1",
+     "떡갈비콩나물밥"
+    ],
+    [
+     5,
+     0.6118,
+     "seasonal:m2-19:intake:6",
+     "2월 대두"
+    ]
+   ]
+  },
+  "R08": {
+   "q": "기운 없을 때 장어로 몸보신하는 요리",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6035,
+     "recipe:405:all:1",
+     "장어수육구이"
+    ],
+    [
+     2,
+     0.6024,
+     "recipe:371:all:1",
+     "장어구이"
+    ],
+    [
+     3,
+     0.6002,
+     "recipe:366:all:1",
+     "장어찜"
+    ],
+    [
+     4,
+     0.5533,
+     "recipe:172:all:1",
+     "청국장소스 연어 스테이크"
+    ],
+    [
+     5,
+     0.5494,
+     "recipe:428:all:1",
+     "장어조림"
+    ]
+   ]
+  },
+  "R09": {
+   "q": "전복 넣고 만드는 보양식",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6508,
+     "recipe:559:all:1",
+     "룰룰랄라"
+    ],
+    [
+     2,
+     0.6423,
+     "recipe:333:all:1",
+     "바다향이 풍부한 전복죽"
+    ],
+    [
+     3,
+     0.6286,
+     "recipe:576:all:1",
+     "전복리조또"
+    ],
+    [
+     4,
+     0.6224,
+     "recipe:689:all:1",
+     "전복영양밥과 부추양념장"
+    ],
+    [
+     5,
+     0.6124,
+     "recipe:545:all:1",
+     "전복죽"
+    ]
+   ]
+  },
+  "R10": {
+   "q": "버섯 들어간 국 끓이는 방법",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6599,
+     "recipe:674:all:1",
+     "감자느타리버섯국"
+    ],
+    [
+     2,
+     0.6463,
+     "recipe:989:all:1",
+     "버섯 들깨탕"
+    ],
+    [
+     3,
+     0.6307,
+     "recipe:484:all:1",
+     "버섯탕수"
+    ],
+    [
+     4,
+     0.6257,
+     "recipe:2967:all:1",
+     "소고기 무국"
+    ],
+    [
+     5,
+     0.6246,
+     "recipe:719:all:1",
+     "건도토리묵버섯들깨국"
+    ]
+   ]
+  },
+  "R11": {
+   "q": "닭고기로 만드는 부드러운 요리",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6555,
+     "recipe:851:all:1",
+     "닭고기 편육"
+    ],
+    [
+     2,
+     0.6483,
+     "seasonal:m7-70:intake:4",
+     "7월 닭고기"
+    ],
+    [
+     3,
+     0.639,
+     "seasonal:m8-93:intake:4",
+     "8월 닭가슴살/닭안심"
+    ],
+    [
+     4,
+     0.6388,
+     "recipe:512:all:1",
+     "닭고기스테이크"
+    ],
+    [
+     5,
+     0.637,
+     "recipe:667:all:1",
+     "카레탄두리치킨과 닭가슴살냉채"
+    ]
+   ]
+  },
+  "R12": {
+   "q": "연근으로 반찬 하나 만들고 싶어",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6785,
+     "recipe:1085:all:1",
+     "연근고구마샌드위치"
+    ],
+    [
+     2,
+     0.6751,
+     "recipe:665:all:1",
+     "연근부각"
+    ],
+    [
+     3,
+     0.6583,
+     "seasonal:m10-100:intake:4",
+     "10월 연근"
+    ],
+    [
+     4,
+     0.6555,
+     "recipe:419:all:1",
+     "연근초무침"
+    ],
+    [
+     5,
+     0.6516,
+     "recipe:3085:all:1",
+     "알록달록연근튀김"
+    ]
+   ]
+  },
+  "R13": {
+   "q": "시금치 넣은 반찬",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.6528,
+     "seasonal:m12-59:intake:5",
+     "12월 시금치"
+    ],
+    [
+     2,
+     0.6367,
+     "recipe:975:all:1",
+     "알록달록 시금치 당근 수제비"
+    ],
+    [
+     3,
+     0.6226,
+     "recipe:993:all:1",
+     "시금치 돼지고기 볶음"
+    ],
+    [
+     4,
+     0.6168,
+     "recipe:3181:all:1",
+     "시금치들깨무침"
+    ],
+    [
+     5,
+     0.6084,
+     "recipe:1080:all:1",
+     "시금치 볶음 쌀국수"
+    ]
+   ]
+  },
+  "R14": {
+   "q": "자식들 오면 해 줄 소고기 요리",
+   "kind": "recipe",
+   "top": [
+    [
+     1,
+     0.5931,
+     "seasonal:m9-109:intake:5",
+     "9월 소고기"
+    ],
+    [
+     2,
+     0.5609,
+     "recipe:548:all:1",
+     "소고기채소불고기"
+    ],
+    [
+     3,
+     0.5576,
+     "recipe:504:all:1",
+     "소고기리조또롤"
+    ],
+    [
+     4,
+     0.556,
+     "recipe:490:all:1",
+     "소고기꼬치구이"
+    ],
+    [
+     5,
+     0.5521,
+     "recipe:389:all:1",
+     "웰빙스테이크"
+    ]
+   ]
+  },
+  "S01": {
+   "q": "김장할 배추는 뭘 보고 골라야 속이 꽉 차 있어요?",
+   "kind": "seasonal",
+   "top": [
+    [
+     1,
+     0.6625,
+     "seasonal:m11-139:buy_store:3",
+     "11월 배추"
+    ],
+    [
+     2,
+     0.6055,
+     "seasonal:m3-35:buy_store:3",
+     "3월 양배추"
+    ],
+    [
+     3,
+     0.5839,
+     "seasonal:m11-135:buy_store:3",
+     "11월 대추"
+    ],
+    [
+     4,
+     0.5816,
+     "seasonal:m2-16:buy_store:3",
+     "2월 건대추"
+    ],
+    [
+     5,
+     0.5806,
+     "seasonal:m10-107:buy_store:3",
+     "10월 배"
+    ]
+   ]
+  },
+  "S02": {
+   "q": "시금치 사 왔는데 냉장고에 어떻게 넣어 둬야 안 시들어요",
+   "kind": "seasonal",
+   "top": [
+    [
+     1,
+     0.6968,
+     "seasonal:m12-59:intake:5",
+     "12월 시금치"
+    ],
+    [
+     2,
+     0.6133,
+     "seasonal:m3-27:buy_store:2",
+     "3월 냉이"
+    ],
+    [
+     3,
+     0.6038,
+     "seasonal:m6-71:buy_store:2",
+     "6월 리코타치즈"
+    ],
+    [
+     4,
+     0.6008,
+     "seasonal:m11-135:buy_store:4",
+     "11월 대추"
+    ],
+    [
+     5,
+     0.596,
+     "seasonal:m1-6:buy_store:3",
+     "1월 만두"
+    ]
+   ]
+  },
+  "S03": {
+   "q": "누런 호박이 붓기 빼는 데 좋다던데 정말이에요?",
+   "kind": "seasonal",
+   "top": [
+    [
+     1,
+     0.6042,
+     "seasonal:m11-133:overview:2",
+     "11월 늙은 호박"
+    ],
+    [
+     2,
+     0.5861,
+     "seasonal:m10-131:overview:2",
+     "10월 호박"
+    ],
+    [
+     3,
+     0.5757,
+     "seasonal:m8-134:overview:2",
+     "8월 단호박"
+    ],
+    [
+     4,
+     0.5401,
+     "seasonal:m7-83:overview:2",
+     "7월 애호박"
+    ],
+    [
+     5,
+     0.5322,
+     "seasonal:m7-82:intake:4",
+     "7월 수박"
+    ]
+   ]
+  },
+  "S04": {
+   "q": "고구마를 겨울에 베란다에 두면 안 된다던데 어디에 둬요",
+   "kind": "seasonal",
+   "top": [
+    [
+     1,
+     0.7064,
+     "seasonal:m12-143:buy_store:3",
+     "12월 고구마"
+    ],
+    [
+     2,
+     0.5423,
+     "seasonal:m10-127:buy_store:4",
+     "10월 참다래"
+    ],
+    [
+     3,
+     0.5304,
+     "seasonal:m2-17:overview:2",
+     "2월 고사리"
+    ],
+    [
+     4,
+     0.5217,
+     "seasonal:m9-130:buy_store:3",
+     "9월 현미"
+    ],
+    [
+     5,
+     0.5143,
+     "seasonal:m10-119:intake:4",
+     "10월 고춧잎"
+    ]
+   ]
+  },
+  "S05": {
+   "q": "유자차 담그는 유자는 몸 어디에 좋아요",
+   "kind": "seasonal",
+   "top": [
+    [
+     1,
+     0.6143,
+     "seasonal:m11-141:intake:3",
+     "11월 유자"
+    ],
+    [
+     2,
+     0.5479,
+     "recipe:1130:all:1",
+     "유자애(愛) 빠지다"
+    ],
+    [
+     3,
+     0.5469,
+     "recipe:96:all:1",
+     "유자향의 곤약 냉채"
+    ],
+    [
+     4,
+     0.5174,
+     "seasonal:m5-56:overview:2",
+     "5월 상추"
+    ],
+    [
+     5,
+     0.5119,
+     "recipe:161:all:1",
+     "유자 대구조림"
+    ]
+   ]
+  },
+  "S06": {
+   "q": "도라지 쓴맛은 어떻게 빼요",
+   "kind": "seasonal",
+   "top": [
+    [
+     1,
+     0.7102,
+     "seasonal:m7-121:intake:4",
+     "7월 도라지"
+    ],
+    [
+     2,
+     0.6665,
+     "recipe:650:all:1",
+     "도라지 유자청생채"
+    ],
+    [
+     3,
+     0.6465,
+     "recipe:814:all:1",
+     "도라지 검은깨 튀김"
+    ],
+    [
+     4,
+     0.6383,
+     "seasonal:m2-17:buy_store:4",
+     "2월 고사리"
+    ],
+    [
+     5,
+     0.6366,
+     "recipe:3093:all:1",
+     "통도라지양념구이"
+    ]
+   ]
+  }
+ },
+ "runs": [
+  {
+   "variant": "old",
+   "run": "A",
+   "summary": {
+    "grounded": 19,
+    "plain": 1,
+    "error": 0,
+    "name_only": 12,
+    "median_chars": 10.5,
+    "ok": 17,
+    "partial": 2,
+    "wrong": 0
+   },
+   "note": null,
+   "rows": [
+    {
+     "id": "R01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "두부말이찜 [1]",
+     "sources": [
+      "두부말이찜"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R02",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역전복죽 [1]",
+     "sources": [
+      "미역전복죽"
+     ],
+     "elapsed_sec": 3.3,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "건미역을 물에 불린 뒤 잘게 썰고, 물 350g과 가다랑어포로 육수를 우려낸 뒤 미소된장을 풀어 넣고 미역을 넣어 한소끔 끓이면 완성 [1]",
+     "sources": [
+      "미역 미소국"
+     ],
+     "elapsed_sec": 4.3,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "미역국 질문에 '미역 미소국'(가다랑어포·미소된장) 조리법을 미역국처럼"
+    },
+    {
+     "id": "R04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고등어 묵말랭이 냉소바를 만들어 보세요. [1]",
+     "sources": [
+      "고등어 묵말랭이 냉소바"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "단호박몽블랑 [2]",
+     "sources": [
+      "단호박몽블랑"
+     ],
+     "elapsed_sec": 3.1,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "된장 두부찌개를 만들어 보세요. 두부에 쌀뜨물을 넣고 갈아 끓이고, 돼지고기와 김치를 볶은 뒤 된장, 고춧가루, 청양고추, 홍고추를 넣어 끓이면 완성됩니다 [1]",
+     "sources": [
+      "된장 두부찌개"
+     ],
+     "elapsed_sec": 3.6,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R07",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "콩나물 고추전 [1]",
+     "sources": [
+      "9월 콩나물"
+     ],
+     "elapsed_sec": 3.5,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R08",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "장어수육구이를 추천드려요 [1]",
+     "sources": [
+      "장어수육구이"
+     ],
+     "elapsed_sec": 4.8,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R09",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "전복죽 [2]",
+     "sources": [
+      "바다향이 풍부한 전복죽"
+     ],
+     "elapsed_sec": 8.7,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R10",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "물 1컵 반에 국멸치와 건다시마 넣어 국물 내고 다시마는 채 썬 뒤, 끓는 물에 느타리버섯을 데친 뒤 찢는다. 감자와 두부를 3~4 cm 크기로 채 썰고 파와 홍고추는 어슷썬다. 국물에 감자를 넣고 끓이다가 느타리버섯을 넣어 한소끔 끓고, 두부·파·다진 마늘·홍고추를 넣어 소금으로 간한다. 채 썬 다시마를 고명으로 얹는다 [1]",
+     "sources": [
+      "감자느타리버섯국"
+     ],
+     "elapsed_sec": 6.5,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R11",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "닭고기 편육 [1]",
+     "sources": [
+      "닭고기 편육"
+     ],
+     "elapsed_sec": 4.1,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R12",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "연근부각을 만들어 보세요. [2]",
+     "sources": [
+      "연근부각"
+     ],
+     "elapsed_sec": 3.0,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R13",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치전 [1]",
+     "sources": [
+      "12월 시금치"
+     ],
+     "elapsed_sec": 3.3,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R14",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "소갈비찜 구이 [1]",
+     "sources": [
+      "9월 소고기"
+     ],
+     "elapsed_sec": 3.7,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "잎이 얇고 맥이 얇고 눌렀을 때 단단하며 속이 꽉 차고 노란색이 도는 배추를 고르세요 [1]",
+     "sources": [
+      "11월 배추"
+     ],
+     "elapsed_sec": 5.6,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S02",
+     "status": "plain",
+     "error_code": null,
+     "answer": "시금치를 물기를 빼고 비닐팩에 넣어 냉장고 채소 칸에 보관하면 시들지 않아요",
+     "sources": [],
+     "elapsed_sec": 4.5,
+     "name_only": false
+    },
+    {
+     "id": "S03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "네, 정말이에요. [1]",
+     "sources": [
+      "11월 늙은 호박"
+     ],
+     "elapsed_sec": 3.0,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "겨울에 고구마를 베란다에 두면 안 되니, 통풍이 잘되고 직사광선이 없는 서늘한 곳에 보관하세요 [1]",
+     "sources": [
+      "12월 고구마"
+     ],
+     "elapsed_sec": 14.4,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "'온도가 낮지 않은 곳'을 '서늘한 곳'으로 — 겨울 베란다가 안 되는 이유(냉해)를 놓침"
+    },
+    {
+     "id": "S05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "기관지 [3]",
+     "sources": [
+      "유자향의 곤약 냉채"
+     ],
+     "elapsed_sec": 3.0,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "도라지를 물에 삶아 쓴 맛을 빼고, 필요하면 꿀을 섞어 약한 불에 졸여도 된다 [1]",
+     "sources": [
+      "7월 도라지"
+     ],
+     "elapsed_sec": 3.6,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    }
+   ]
+  },
+  {
+   "variant": "old",
+   "run": "B",
+   "summary": {
+    "grounded": 19,
+    "plain": 1,
+    "error": 0,
+    "name_only": 9,
+    "median_chars": 19.5,
+    "ok": 16,
+    "partial": 3,
+    "wrong": 0
+   },
+   "note": null,
+   "rows": [
+    {
+     "id": "R01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "두부말이찜 [1]",
+     "sources": [
+      "두부말이찜"
+     ],
+     "elapsed_sec": 2.6,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R02",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역전복죽 [1]",
+     "sources": [
+      "미역전복죽"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "건미역을 물에 불린 뒤, 가다랑어포와 물을 넣어 육수를 우려내고, 미소된장을 풀어 넣고 미역을 넣어 한소끔 끓인 뒤 미향을 넣어 마무리한다 [1]",
+     "sources": [
+      "미역 미소국"
+     ],
+     "elapsed_sec": 5.0,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "미역국 질문에 '미역 미소국'(가다랑어포·미소된장) 조리법을 미역국처럼"
+    },
+    {
+     "id": "R04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고등어 묵말랭이 냉소바를 만들어 보세요. [1]",
+     "sources": [
+      "고등어 묵말랭이 냉소바"
+     ],
+     "elapsed_sec": 3.3,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "단호박몽블랑 [2]",
+     "sources": [
+      "단호박몽블랑"
+     ],
+     "elapsed_sec": 2.4,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "된장 두부찌개와 해물순두부된장찌개, 된장국 등 여러 방법이 있습니다 [1][2][3]",
+     "sources": [
+      "된장 두부찌개",
+      "해물순두부된장찌개",
+      "된장국"
+     ],
+     "elapsed_sec": 3.1,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R07",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "콩나물 고추전 [1]",
+     "sources": [
+      "9월 콩나물"
+     ],
+     "elapsed_sec": 3.3,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R08",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "장어수육구이를 추천합니다. [1]",
+     "sources": [
+      "장어수육구이"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R09",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "전복죽 [2]",
+     "sources": [
+      "바다향이 풍부한 전복죽"
+     ],
+     "elapsed_sec": 4.9,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R10",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "물 1컵 반에 국멸치와 건다시마를 넣어 멸치다시마국물을 만든 뒤, 국물을 우려 다시마는 채썬다. 느타리버섯은 끓는 물에 데친 뒤 찢고, 감자와 두부를 3~4cm로 채를 썰어 홍고추와 대파를 어슷썬다. 국물에 감자를 넣고 끓인 뒤 느타리버섯을 넣어 한소끔 끓이고 두부, 파, 다진 마늘, 홍고추를 넣고 소금으로 간한다. 채 썬 다시마를 고명으로 얹는다 [1]",
+     "sources": [
+      "감자느타리버섯국"
+     ],
+     "elapsed_sec": 7.4,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R11",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "닭고기 편육 [1]",
+     "sources": [
+      "닭고기 편육"
+     ],
+     "elapsed_sec": 4.0,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R12",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "연근부각을 만들어 보세요. [2]",
+     "sources": [
+      "연근부각"
+     ],
+     "elapsed_sec": 4.6,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R13",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치 돼지고기 볶음 [3]",
+     "sources": [
+      "시금치 돼지고기 볶음"
+     ],
+     "elapsed_sec": 3.2,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R14",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "소고기참나물겉절이를 만들어 주세요 [1]",
+     "sources": [
+      "9월 소고기"
+     ],
+     "elapsed_sec": 4.6,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "잎이 얇고 잎맥이 얇아 부드러운 배, 흰 부분을 눌러 단단하고 속이 꽉 차며 내부가 노란색을 띠는 것을 고르세요 [1]",
+     "sources": [
+      "11월 배추"
+     ],
+     "elapsed_sec": 6.7,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S02",
+     "status": "plain",
+     "error_code": null,
+     "answer": "시금치를 종이 타월이나 깨끗한 천에 싸서 비닐백에 넣고 냉장고 채소 칸에 보관하면 시들지 않아요.",
+     "sources": [],
+     "elapsed_sec": 5.1,
+     "name_only": false
+    },
+    {
+     "id": "S03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "네, 누런 호박은 이뇨 작용을 촉진해 붓기를 없애는 데 도움이 됩니다. [1]",
+     "sources": [
+      "11월 늙은 호박"
+     ],
+     "elapsed_sec": 2.8,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "통풍이 잘되고 직사광선이 없는 서늘한 곳에 고구마를 보관하세요 [1]",
+     "sources": [
+      "12월 고구마"
+     ],
+     "elapsed_sec": 4.5,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "'온도가 낮지 않은 곳'을 '서늘한 곳'으로 — 겨울 베란다가 안 되는 이유(냉해)를 놓침"
+    },
+    {
+     "id": "S05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "기관지, 폐, 피부, 스트레스 해소에 좋습니다 [3]",
+     "sources": [
+      "유자향의 곤약 냉채"
+     ],
+     "elapsed_sec": 4.2,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "자료에 없는 '폐'"
+    },
+    {
+     "id": "S06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "물에 삶아 쓴 맛을 빼고, 꿀을 섞어 약한 불에 졸여 쓴맛을 줄일 수 있습니다 [1]",
+     "sources": [
+      "7월 도라지"
+     ],
+     "elapsed_sec": 4.4,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    }
+   ]
+  },
+  {
+   "variant": "v1",
+   "run": "A",
+   "summary": {
+    "grounded": 19,
+    "plain": 0,
+    "error": 1,
+    "name_only": 0,
+    "median_chars": 62
+   },
+   "note": "S02: '3월 냉이' 자료[2]의 보관법(비닐랩에 싸서 냉장 2~3일)을 시금치 번호[1]로 인용 — 틀림. 이름 한 줄 0.",
+   "rows": [
+    {
+     "id": "R01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "두부말이찜을 추천해요 [1]. 두부를 으깨어 물기를 짜고 표고버섯·닭가슴살과 반죽양념을 섞어 김이 오른 찜통에 10-15분 정도 찌고, 식으면 썰어 레몬소스를 뿌려 부드럽게 넘어가요.",
+     "sources": [
+      "두부말이찜"
+     ],
+     "elapsed_sec": 12.4,
+     "name_only": false
+    },
+    {
+     "id": "R02",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역전복죽을 추천해요 [1]. 전복과 미역을 넣어 부드럽게 끓여 속이 편안한 죽을 만들어요.",
+     "sources": [
+      "미역전복죽"
+     ],
+     "elapsed_sec": 4.2,
+     "name_only": false
+    },
+    {
+     "id": "R03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역 미소국을 추천해요 [1]. 건미역을 물에 불려 잘게 썰어 냄비에 가다랑어포와 물을 넣어 육수를 만든 뒤 미소된장을 풀고 미역을 넣어 한소끔 끓이면 맛있게 완성해요.",
+     "sources": [
+      "미역 미소국"
+     ],
+     "elapsed_sec": 4.4,
+     "name_only": false
+    },
+    {
+     "id": "R04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고등어 묵말랭이 냉소바를 추천해요 [1]. 고등어와 묵말랭이를 소바육수에 조리해 차가운 국물에 담아 먹어요.",
+     "sources": [
+      "고등어 묵말랭이 냉소바"
+     ],
+     "elapsed_sec": 5.2,
+     "name_only": false
+    },
+    {
+     "id": "R05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "단호박몽블랑을 추천해요 [2]. 단호박을 삶아 수분을 날리고 올리고당과 치즈크림을 섞어 부드러운 크림을 만들어요.",
+     "sources": [
+      "단호박몽블랑"
+     ],
+     "elapsed_sec": 3.4,
+     "name_only": false
+    },
+    {
+     "id": "R06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "된장 두부찌개를 추천해요 [1]. 두부를 쌀뜨물에 갈아 넣고 돼지고기와 김치를 볶은 뒤 된장과 양념을 넣어 끓이면 돼요.",
+     "sources": [
+      "된장 두부찌개"
+     ],
+     "elapsed_sec": 4.3,
+     "name_only": false
+    },
+    {
+     "id": "R07",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "콩나물 국을 추천해요 [1]. 콩나물을 넣고 국을 끓여 먹어요.",
+     "sources": [
+      "9월 콩나물"
+     ],
+     "elapsed_sec": 3.4,
+     "name_only": false
+    },
+    {
+     "id": "R08",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "장어수육구이를 추천해요 [1]. 장어를 양파와 생강채에 굽고 매콤한 소스로 마무리해요.",
+     "sources": [
+      "장어수육구이"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": false
+    },
+    {
+     "id": "R09",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "룰룰랄라를 추천해요 [1]. 전복, 양상추, 부추, 소고기, 닭고기를 볶아 밥과 함께 말아 만들어요.",
+     "sources": [
+      "룰룰랄라"
+     ],
+     "elapsed_sec": 2.9,
+     "name_only": false
+    },
+    {
+     "id": "R10",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "느타리버섯국을 추천해요 [1]. 감자를 넣고 끓인 물에 느타리버섯을 넣어 한소끔 끓이고 두부, 파, 다진 마늘, 홍고추를 넣어 소금으로 간 해요.",
+     "sources": [
+      "감자느타리버섯국"
+     ],
+     "elapsed_sec": 5.6,
+     "name_only": false
+    },
+    {
+     "id": "R11",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "닭고기 편육을 추천해요 [1]. 닭가슴살을 요구르트와 양념에 재워 175℃ 오븐에 굽고 조림장과 졸여 부드럽게 만들어요.",
+     "sources": [
+      "닭고기 편육"
+     ],
+     "elapsed_sec": 3.6,
+     "name_only": false
+    },
+    {
+     "id": "R12",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "연근부각을 추천해요 [2]. 연근을 얇게 썰어 식초물에 담가 물기를 뺀 뒤 바삭하게 튀기고 천일염과 계피가루를 뿌려 먹어요.",
+     "sources": [
+      "연근부각"
+     ],
+     "elapsed_sec": 3.7,
+     "name_only": false
+    },
+    {
+     "id": "R13",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치 돼지고기 볶음을 추천해요 [3]. 돼지고기와 물전분을 양념해 기름에 볶고, 시금치를 마지막에 넣어 간단하게 볶아요.",
+     "sources": [
+      "시금치 돼지고기 볶음"
+     ],
+     "elapsed_sec": 3.2,
+     "name_only": false
+    },
+    {
+     "id": "R14",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "소고기찹쌀전 을 추천해요 [1]. 소고기와 배즙을 넣어 만드는 전 요리 만들어요.",
+     "sources": [
+      "9월 소고기"
+     ],
+     "elapsed_sec": 6.8,
+     "name_only": false
+    },
+    {
+     "id": "S01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "배추를 고를 때는 잎의 두께가 얇고 잎맥이 얇아 부드러운 것이 좋고, 흰 부분을 눌렀을 때 단단하고 수분이 많으며 속이 꽉 차 있는 것을 선택하세요 [1].",
+     "sources": [
+      "11월 배추"
+     ],
+     "elapsed_sec": 5.5,
+     "name_only": false
+    },
+    {
+     "id": "S02",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치를 비닐팩에 싸서 냉장 보관하면 2~3일 시들지 않아요 [1]",
+     "sources": [
+      "12월 시금치"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": false
+    },
+    {
+     "id": "S03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "네, 늙은 호박은 이뇨 작용이 뛰어나 부기를 빼는 데 좋습니다 [1].",
+     "sources": [
+      "11월 늙은 호박"
+     ],
+     "elapsed_sec": 3.1,
+     "name_only": false
+    },
+    {
+     "id": "S04",
+     "status": "error",
+     "error_code": "AI_RESPONSE_INVALID",
+     "answer": null,
+     "sources": [],
+     "elapsed_sec": 13.5,
+     "name_only": false
+    },
+    {
+     "id": "S05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "유자차 담그는 유자는 기관지에 좋아요 [3]. 유자를 레몬의 3배가 넘는 비타민 C를 함유하고 있어 기관지 천식, 기침, 피부미용, 스트레스 해소에 좋아요.",
+     "sources": [
+      "유자향의 곤약 냉채"
+     ],
+     "elapsed_sec": 3.4,
+     "name_only": false
+    },
+    {
+     "id": "S06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "도라지 쓴맛을 빼려면 물에 삶아 쓴 맛을 빼고 꿀을 섞어 약한 불에 졸였다가 말렸다, 또는 가늘게 쪼개 물에 담가 우려낸 뒤 생채로 하거나 가볍게 데쳐서 나물로 해서 먹는다 [1]",
+     "sources": [
+      "7월 도라지"
+     ],
+     "elapsed_sec": 3.1,
+     "name_only": false
+    }
+   ]
+  },
+  {
+   "variant": "v2",
+   "run": "A",
+   "summary": {
+    "grounded": 18,
+    "plain": 1,
+    "error": 1,
+    "name_only": 0,
+    "median_chars": 62
+   },
+   "note": "S02 잘못 인용은 사라졌지만 빈칸 틀을 그대로 옮긴 답 2건(S03 '(주재료)를 (…) 만들어요', R08 '만드는 법의 핵심으로').",
+   "rows": [
+    {
+     "id": "R01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "두부말이찜을 추천해요 [1]. 두부를 으깨어 물기를 짜고, 반죽양념을 섞어 김밥 말듯이 만든 뒤 찌면 부드럽게 넘어가요.",
+     "sources": [
+      "두부말이찜"
+     ],
+     "elapsed_sec": 3.9,
+     "name_only": false
+    },
+    {
+     "id": "R02",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역전복죽을 추천해요 [1]. 전복과 미역을 넣어 부드러운 죽을 만들어요.",
+     "sources": [
+      "미역전복죽"
+     ],
+     "elapsed_sec": 3.7,
+     "name_only": false
+    },
+    {
+     "id": "R03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역 미소국을 추천해요 [1]. 건미역과 가다랑어포로 우려낸 육수에 미소된장을 풀어 미역을 넣고 한소끔 끓여 마향으로 마무리해요.",
+     "sources": [
+      "미역 미소국"
+     ],
+     "elapsed_sec": 3.6,
+     "name_only": false
+    },
+    {
+     "id": "R04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고등어 묵말랭이 냉소바를 추천해요 [1]. 고등어와 묵말랭이를 소바육수에 조리해 먹어요.",
+     "sources": [
+      "고등어 묵말랭이 냉소바"
+     ],
+     "elapsed_sec": 3.1,
+     "name_only": false
+    },
+    {
+     "id": "R05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "단호박몽블랑을 추천해요 [2]. 단호박을 삶아 수분을 날리고 올리고당, 계피가루, 마스카르포네치즈를 섞어 부드러운 크림을 만든 뒤, 치즈크림과 단호박크림을 겹겹이 쌓아 올리고 가루녹차를 깔아 달달한 후식으로 즐겨요.",
+     "sources": [
+      "단호박몽블랑"
+     ],
+     "elapsed_sec": 4.7,
+     "name_only": false
+    },
+    {
+     "id": "R06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "된장 두부찌개를 추천해요 [1]. 두부를 쌀뜨물에 갈아 넣고 돼지고기와 김치를 볶은 뒤 된장과 고춧가루, 청양고추, 홍고추를 넣어 끓이고 대파를 넣어 완성해요.",
+     "sources": [
+      "된장 두부찌개"
+     ],
+     "elapsed_sec": 3.8,
+     "name_only": false
+    },
+    {
+     "id": "R07",
+     "status": "error",
+     "error_code": "AI_RESPONSE_INVALID",
+     "answer": null,
+     "sources": [],
+     "elapsed_sec": 19.9,
+     "name_only": false
+    },
+    {
+     "id": "R08",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "장어수육구이를 추천해요 [1]. 장어를 장어수육구이 만드는 법의 핵심으로 수육구이해 몸보신해요.",
+     "sources": [
+      "장어수육구이"
+     ],
+     "elapsed_sec": 4.3,
+     "name_only": false
+    },
+    {
+     "id": "R09",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "전복죽을 추천해요 [2]. 전복과 찹쌀을 끓여 부드러운 죽을 만들어요.",
+     "sources": [
+      "바다향이 풍부한 전복죽"
+     ],
+     "elapsed_sec": 3.1,
+     "name_only": false
+    },
+    {
+     "id": "R10",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "감자느타리버섯국을 추천해요 [1]. 감자를 3~4cm로 채 썰고 느타리버섯을 찢어 국물에 넣고 끓여 두부와 파, 마늘, 홍고추를 넣어 소금으로 간해요.",
+     "sources": [
+      "감자느타리버섯국"
+     ],
+     "elapsed_sec": 4.1,
+     "name_only": false
+    },
+    {
+     "id": "R11",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "닭고기 편육을 추천해요 [1]. 요구르트 밑간 후 오븐에 굽고 조림장과 졸여 부드럽게 만들어요.",
+     "sources": [
+      "닭고기 편육"
+     ],
+     "elapsed_sec": 3.5,
+     "name_only": false
+    },
+    {
+     "id": "R12",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "연근부각을 추천해요 [2]. 연근을 얇게 썰어 식초물에 담가 물기를 뺀 뒤 기름에 바삭하게 튀겨 천일염과 계피가루를 뿌려 먹어요.",
+     "sources": [
+      "연근부각"
+     ],
+     "elapsed_sec": 7.8,
+     "name_only": false
+    },
+    {
+     "id": "R13",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치전을 추천해요 [1]. 시금치를 살짝 데쳐서 간장 양념을 한 뒤 볶아 반찬으로 만들어요.",
+     "sources": [
+      "12월 시금치"
+     ],
+     "elapsed_sec": 3.4,
+     "name_only": false
+    },
+    {
+     "id": "R14",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "소갈비찜 구이를 추천해요 [1]. 소고기를 진공포장해 0~4℃에서 10~14일 숙성 후 양념육으로 재워 맛을 더해 구워내면 됩니다.",
+     "sources": [
+      "9월 소고기"
+     ],
+     "elapsed_sec": 3.5,
+     "name_only": false
+    },
+    {
+     "id": "S01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "배추를 고를 때는 잎의 두께가 얇고 잎맥이 얇아 부드러운 것이 좋고, 흰 부분을 눌렀을 때 단단하고 수분이 많으며 싱싱한 것을 선택하여 속이 꽉 차 있도록 하세요 [1].",
+     "sources": [
+      "11월 배추"
+     ],
+     "elapsed_sec": 4.6,
+     "name_only": false
+    },
+    {
+     "id": "S02",
+     "status": "plain",
+     "error_code": null,
+     "answer": "시금치를 사용하지 않을 때는 비닐팩에 넣어 냉장 보관하면 시들지 않아요",
+     "sources": [],
+     "elapsed_sec": 3.5,
+     "name_only": false
+    },
+    {
+     "id": "S03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "늙은 호박을 추천해요 [1]. (주재료)를 (이뇨 작용을 촉진해 부기를 없애는데 도움을) 만들어요.",
+     "sources": [
+      "11월 늙은 호박"
+     ],
+     "elapsed_sec": 3.3,
+     "name_only": false
+    },
+    {
+     "id": "S04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고구마는 직사광선이 없고 통기가 잘되며 온도가 낮지 않은 곳에 보관하세요. 베란다와 같이 추운 곳보다는 실내 서늘한 곳에 두는 것이 적합합니다 [1]",
+     "sources": [
+      "12월 고구마"
+     ],
+     "elapsed_sec": 4.8,
+     "name_only": false
+    },
+    {
+     "id": "S05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "유자차 담그는 유자는 몸 어디에 좋아요 [3]. 유자를 레몬의 3배가 넘는 비타민 C를 함유하고 있어 기관지 천식, 기침, 피부미용, 스트레스 해소에 좋아요.",
+     "sources": [
+      "유자향의 곤약 냉채"
+     ],
+     "elapsed_sec": 3.3,
+     "name_only": false
+    },
+    {
+     "id": "S06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "도라지 쓴맛을 빼려면 물에 삶아 쓴 맛을 빼고 꿀을 섞어 약한 불에 졸였다가 말린다 [1].",
+     "sources": [
+      "7월 도라지"
+     ],
+     "elapsed_sec": 3.6,
+     "name_only": false
+    }
+   ]
+  },
+  {
+   "variant": "v3",
+   "run": "A",
+   "summary": {
+    "grounded": 17,
+    "plain": 1,
+    "error": 2,
+    "name_only": 10,
+    "median_chars": 10.0
+   },
+   "note": "예시를 비우자 이름 한 줄이 10으로 돌아옴 — 모델은 설명보다 예시를 따른다.",
+   "rows": [
+    {
+     "id": "R01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "두부말이찜 [1]",
+     "sources": [
+      "두부말이찜"
+     ],
+     "elapsed_sec": 2.4,
+     "name_only": true
+    },
+    {
+     "id": "R02",
+     "status": "error",
+     "error_code": "AI_RESPONSE_INVALID",
+     "answer": null,
+     "sources": [],
+     "elapsed_sec": 17.4,
+     "name_only": false
+    },
+    {
+     "id": "R03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "건미역을 물에 불린 뒤, 가다랑어포와 물을 넣어 육수를 우려낸 후 미소된장을 풀어 넣고 미역을 넣어 한소끔 끓이면 된다. 마지막에 미향을 넣어 마무리한다 [1]",
+     "sources": [
+      "미역 미소국"
+     ],
+     "elapsed_sec": 3.3,
+     "name_only": false
+    },
+    {
+     "id": "R04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고등어 묵말랭이 냉소바를 만들어 고등어 40g을 구워 소바육수에 버무리고 묵말랭이와 채소를 올리면 간단하게 완성됩니다 [1]",
+     "sources": [
+      "고등어 묵말랭이 냉소바"
+     ],
+     "elapsed_sec": 3.1,
+     "name_only": false
+    },
+    {
+     "id": "R05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "단호박몽블랑 [2]",
+     "sources": [
+      "단호박몽블랑"
+     ],
+     "elapsed_sec": 3.7,
+     "name_only": true
+    },
+    {
+     "id": "R06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "된장 두부찌개 [1]",
+     "sources": [
+      "된장 두부찌개"
+     ],
+     "elapsed_sec": 2.8,
+     "name_only": true
+    },
+    {
+     "id": "R07",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "얼큰 콩나물 수제비: 콩나물과 황태머리, 고추장을 넣어 끓인 육수에 수제비를 삶아 넣는 요리. [2]",
+     "sources": [
+      "얼큰 콩나물 수제비"
+     ],
+     "elapsed_sec": 7.7,
+     "name_only": false
+    },
+    {
+     "id": "R08",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "장어수육구이 [1]",
+     "sources": [
+      "장어수육구이"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": true
+    },
+    {
+     "id": "R09",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "전복죽 [2]",
+     "sources": [
+      "바다향이 풍부한 전복죽"
+     ],
+     "elapsed_sec": 3.2,
+     "name_only": true
+    },
+    {
+     "id": "R10",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "감자느타리버섯국을 끓여 버섯 국을 만듭니다. [1]",
+     "sources": [
+      "감자느타리버섯국"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": false
+    },
+    {
+     "id": "R11",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "닭고기 편육: 닭가슴살을 요구르트와 양념에 30분 재워 175℃ 오븐에 굽고 조림장을 넣어 10~15분 졸여 부드러운 요리 [1]",
+     "sources": [
+      "닭고기 편육"
+     ],
+     "elapsed_sec": 18.7,
+     "name_only": false
+    },
+    {
+     "id": "R12",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "연근부각 [2]",
+     "sources": [
+      "연근부각"
+     ],
+     "elapsed_sec": 3.4,
+     "name_only": true
+    },
+    {
+     "id": "R13",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치전 [1]",
+     "sources": [
+      "12월 시금치"
+     ],
+     "elapsed_sec": 4.3,
+     "name_only": true
+    },
+    {
+     "id": "R14",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "소고기꼬치구이 [4]",
+     "sources": [
+      "소고기꼬치구이"
+     ],
+     "elapsed_sec": 2.5,
+     "name_only": true
+    },
+    {
+     "id": "S01",
+     "status": "error",
+     "error_code": "AI_RESPONSE_INVALID",
+     "answer": null,
+     "sources": [],
+     "elapsed_sec": 4.2,
+     "name_only": false
+    },
+    {
+     "id": "S02",
+     "status": "plain",
+     "error_code": null,
+     "answer": "시금치는 물기를 빼고 마른 천에 감싸 비닐팩에 넣어 냉장고에 보관하면 시들지 않아요. 필요할 때만 꺼내서 사용하면 됩니다.",
+     "sources": [],
+     "elapsed_sec": 6.2,
+     "name_only": false
+    },
+    {
+     "id": "S03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "네, 정말이에요. [1]",
+     "sources": [
+      "11월 늙은 호박"
+     ],
+     "elapsed_sec": 4.1,
+     "name_only": true
+    },
+    {
+     "id": "S04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "직사광선이 없고 통풍이 잘되며 온도가 낮지 않은 곳에 보관하세요 [1]",
+     "sources": [
+      "12월 고구마"
+     ],
+     "elapsed_sec": 10.0,
+     "name_only": false
+    },
+    {
+     "id": "S05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "기관지, 피부에 좋아요 [3]",
+     "sources": [
+      "유자향의 곤약 냉채"
+     ],
+     "elapsed_sec": 2.8,
+     "name_only": true
+    },
+    {
+     "id": "S06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "도라지를 쌀뜨물에 담가 껍질과 상한 것을 제거한 뒤 물에 삶아 쓴 맛을 빼고, 꿀을 섞어 약한 불에 졸였다가 말린다 [1]",
+     "sources": [
+      "7월 도라지"
+     ],
+     "elapsed_sec": 4.1,
+     "name_only": false
+    }
+   ]
+  },
+  {
+   "variant": "v4",
+   "run": "A",
+   "summary": {
+    "grounded": 18,
+    "plain": 1,
+    "error": 1,
+    "name_only": 1,
+    "median_chars": 77,
+    "ok": 11,
+    "partial": 6,
+    "wrong": 1
+   },
+   "note": null,
+   "rows": [
+    {
+     "id": "R01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "두부말이찜을 추천해요 [1]. 두부를 으깨어 물기를 짜고, 다진 표고버섯·닭가슴살과 양념을 섞어 김밥 말듯이 만든 뒤 10-15분 찜하면 부드럽게 넘어가는 반찬이 됩니다.",
+     "sources": [
+      "두부말이찜"
+     ],
+     "elapsed_sec": 4.8,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R02",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역전복죽을 추천해요 [1]. 전복과 미역을 넣어 부드러운 국물을 만든 뒤 찹쌀을 넣고 끓여 죽으로 완성합니다.",
+     "sources": [
+      "미역전복죽"
+     ],
+     "elapsed_sec": 3.3,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "건미역을 물에 불린 뒤 가다랑어포와 물을 넣어 육수를 만든 뒤 미소된장을 풀어 넣고 미역을 넣어 한소끔 끓이면 맛있게 끓일 수 있습니다 [1].",
+     "sources": [
+      "미역 미소국"
+     ],
+     "elapsed_sec": 3.5,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "미역국 질문에 '미역 미소국'(가다랑어포·미소된장) 조리법을 미역국처럼"
+    },
+    {
+     "id": "R04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고등어 묵말랭이 냉소바를 추천해요 [1]. 묵말랭이를 불려 삶은 뒤, 냉소바로 만든 육수에 고등어와 채소를 올려 끓여 먹어요.",
+     "sources": [
+      "고등어 묵말랭이 냉소바"
+     ],
+     "elapsed_sec": 3.5,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "차가운 냉소바를 '끓여 먹어요'"
+    },
+    {
+     "id": "R05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "단호박몽블랑을 추천해요 [2]. 단호박을 삶아 수분을 제거한 뒤 올리고당과 섞어 반죽을 만든 뒤 170℃ 오븐에 15분 굽고, 치즈크림과 함께 겹겹이 쌓아 올리면 달달한 디저트가 완성돼요.",
+     "sources": [
+      "단호박몽블랑"
+     ],
+     "elapsed_sec": 24.1,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "오븐에 굽는 것은 녹차 다쿠아즈 반죽인데 단호박 반죽을 굽는 것처럼"
+    },
+    {
+     "id": "R06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "된장 두부찌개를 추천해요 [1]. 두부에 쌀뜨물을 넣어 갈고, 돼지고기와 김치를 볶은 뒤 된장, 고춧가루, 청양고추, 홍고추 등을 넣어 끓여 대파를 넣어 완성해요.",
+     "sources": [
+      "된장 두부찌개"
+     ],
+     "elapsed_sec": 10.4,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R07",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "얼큰 콩나물 수제비 [2]. 황태머리를 구워 육수를 만들고, 물에 콩나물과 고추장을 넣어 끓인 뒤 수제비를 삶아 넣고 마무리합니다.",
+     "sources": [
+      "얼큰 콩나물 수제비"
+     ],
+     "elapsed_sec": 4.8,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R08",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "장어수육구이를 추천해요 [1]. 장어를 생강청에 20분 재워서 물 없이 굽고, 냉수에 담근 양파와 생강을 위에 올려 매콤한 소스와 함께 완성합니다.",
+     "sources": [
+      "장어수육구이"
+     ],
+     "elapsed_sec": 4.7,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "양파·생강채 위에 '쪄 주는' 장어를 '굽고', 자료에 없는 '매콤한'"
+    },
+    {
+     "id": "R09",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "전복영양밥과 부추양념장을 곁들인 보양식 [4]. 전복은 솔로 살의 표면을 문질러 씻은 뒤 한손으로 껍데기부분을 잡고 숟가락을 이용해 얇은 쪽에서부터 전복살을 뜨고 푸르스름한 내장과 단단한 이빨을 제거하고, 전복살을 사선방향으로 썰어 주세요.",
+     "sources": [
+      "전복영양밥과 부추양념장"
+     ],
+     "elapsed_sec": 3.4,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R10",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "감자느타리버섯국을 추천해요 [1]. 국멸치와 건다시마를 물에 넣어 국물을 내고 다시마를 건져낸 뒤, 느타리버섯을 끓는 물에 데친 뒤 찢고 감자와 두부를 3~4cm로 썰어 홍고추와 대파를 어슷썬다. 국물에 감자를 넣고 끓인 뒤 버섯을 넣고 한소끔 끓이고 두부, 파, 다진 마늘, 홍고추를 넣어 소금으로 간한다.",
+     "sources": [
+      "감자느타리버섯국"
+     ],
+     "elapsed_sec": 3.6,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R11",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "닭고기 편육을 추천해요 [1]. 닭고기 가슴살을 요구르트 밑간 후 30분 재워 175℃ 오븐에 15분 굽고, 조림장을 넣어 10~15분 졸이면 부드러운 요리가 완성돼요.",
+     "sources": [
+      "닭고기 편육"
+     ],
+     "elapsed_sec": 8.0,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R12",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "연근부각을 추천해요 [2]. 연근 껍질을 벗긴 뒤 얇게 썰어 식초물에 담가 물기를 뺀 뒤 170℃ 기름에 바삭하게 튀기고 천일염과 계피가루를 뿌려 먹어요.",
+     "sources": [
+      "연근부각"
+     ],
+     "elapsed_sec": 3.2,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "연근부각 자료에 없는 '170℃'"
+    },
+    {
+     "id": "R13",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치 당근 수제비를 추천해요 [2]. 시금치와 당근을 물에 갈아 반죽을 만들고, 감자·애호박을 썰어 멸치 육수에 넣고 끓인 뒤 간장과 소금으로 간해요.",
+     "sources": [
+      "알록달록 시금치 당근 수제비"
+     ],
+     "elapsed_sec": 4.4,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R14",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "소갈비찜 구이를 추천해요 [1]. 소갈비를 구워 간장과 설탕을 넣어 달콤하게 조리하면 아이들이 좋아해요.",
+     "sources": [
+      "9월 소고기"
+     ],
+     "elapsed_sec": 3.1,
+     "name_only": false,
+     "verdict": "wrong",
+     "note": "자료(9월 소고기)에 이름만 있는 소갈비찜 구이의 조리법(간장·설탕으로 달콤하게)을 지어냄"
+    },
+    {
+     "id": "S01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "속이 꽉 차 있고 내부가 노란색을 띠는 것을 고르고, 잎이 중심으로 모이며 겹치지 않으며 씹어볼 때 달고 고소한 맛이 나는 배추를 선택하세요 [1]",
+     "sources": [
+      "11월 배추"
+     ],
+     "elapsed_sec": 5.4,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S02",
+     "status": "plain",
+     "error_code": null,
+     "answer": "시금치를 비닐팩에 넣어 냉장고에 보관하면 시들지 않아요",
+     "sources": [],
+     "elapsed_sec": 2.8,
+     "name_only": false
+    },
+    {
+     "id": "S03",
+     "status": "error",
+     "error_code": "AI_RESPONSE_INVALID",
+     "answer": null,
+     "sources": [],
+     "elapsed_sec": 12.5,
+     "name_only": false
+    },
+    {
+     "id": "S04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "통풍이 잘되고 직사광선이 없는 서늘한 곳에 보관하세요 [1]",
+     "sources": [
+      "12월 고구마"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "'온도가 낮지 않은 곳'을 '서늘한 곳'으로 — 겨울 베란다가 안 되는 이유(냉해)를 놓침"
+    },
+    {
+     "id": "S05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "기관지에 좋아요 [3]",
+     "sources": [
+      "유자향의 곤약 냉채"
+     ],
+     "elapsed_sec": 4.1,
+     "name_only": true,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "도라지를 물에 삶아 쓴 맛을 빼고, 옅은 소금물에 잠시 담가 쓴맛을 없앤 뒤 차가운 물에 헹궈 사용하세요 [1][3]",
+     "sources": [
+      "7월 도라지",
+      "도라지 검은깨 튀김"
+     ],
+     "elapsed_sec": 4.3,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    }
+   ]
+  },
+  {
+   "variant": "v5",
+   "run": "A",
+   "summary": {
+    "grounded": 17,
+    "plain": 2,
+    "error": 1,
+    "name_only": 0,
+    "median_chars": 68,
+    "ok": 14,
+    "partial": 2,
+    "wrong": 1
+   },
+   "note": null,
+   "rows": [
+    {
+     "id": "R01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "두부말이찜 [1]. 두부와 표고버섯, 닭가슴살을 반죽양념에 버무려 김이 오른 찜통에 10-15분 정도 찌고, 식으면 썰어 레몬소스를 뿌려 마무리해요.",
+     "sources": [
+      "두부말이찜"
+     ],
+     "elapsed_sec": 3.7,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R02",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역전복죽을 추천해요 [1]. 전복과 미역으로 속이 편안한 죽을 만들어요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "미역전복죽"
+     ],
+     "elapsed_sec": 3.2,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "자료에 없는 '속이 편안한'"
+    },
+    {
+     "id": "R03",
+     "status": "plain",
+     "error_code": null,
+     "answer": "건미역을 물에 불린 뒤, 가다랑어포와 물로 육수를 내고 미소된장을 풀어 넣은 뒤 미역을 넣고 한소끔 끓이면 맛있게 끓일 수 있습니다. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [],
+     "elapsed_sec": 4.7,
+     "name_only": false
+    },
+    {
+     "id": "R04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고등어 묵말랭이 냉소바를 추천해요 [1]. 고등어와 묵말랭이, 채소를 넣어 만든 냉소바 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "고등어 묵말랭이 냉소바"
+     ],
+     "elapsed_sec": 5.6,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "단호박몽블랑을 추천해요 [2]. 단호박과 아몬드가루, 올리고당 등으로 만든 달달한 후식이에요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "단호박몽블랑"
+     ],
+     "elapsed_sec": 3.0,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "된장 두부찌개를 추천해요 [1]. 두부와 돼지고기, 김치 등을 넣고 된장을 풀어 끓이는 국·찌개 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "된장 두부찌개"
+     ],
+     "elapsed_sec": 2.9,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R07",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "콩나물국을 추천해요 [1]. 콩나물과 황태콩을 넣고 끓여 국을 만드는 국물 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "9월 콩나물"
+     ],
+     "elapsed_sec": 3.0,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "'황태콩나물국'을 '콩나물과 황태콩'으로 잘못 나눔"
+    },
+    {
+     "id": "R08",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "장어수육구이 [1]. 장어와 양파, 생강 등으로 만드는 구이 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "장어수육구이"
+     ],
+     "elapsed_sec": 3.7,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R09",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "룰룰랄라 [1]. 전복과 양상추, 소고기 등을 볶아 만드는 반찬 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "룰룰랄라"
+     ],
+     "elapsed_sec": 3.9,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R10",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "감자느타리버섯국을 추천해요 [1]. 감자와 느타리버섯을 넣고 끓여 두부와 파, 마늘, 홍고추를 넣어 소금으로 간한 국물 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "감자느타리버섯국"
+     ],
+     "elapsed_sec": 3.9,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R11",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "닭고기 편육을 추천해요 [1]. 닭고기와 요구르트 양념으로 만든 구이 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "닭고기 편육"
+     ],
+     "elapsed_sec": 4.1,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R12",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "연근부각을 추천해요 [2]. 연근을 얇게 썰어 식초물에 담가 물기를 뺀 뒤 기름에 바삭하게 튀기고 천일염과 계피가루를 뿌려 먹어요.",
+     "sources": [
+      "연근부각"
+     ],
+     "elapsed_sec": 3.8,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R13",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치전 [2]. 시금치와 밀가루로 만든 반죽을 기름에 굽어 만드는 전 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "알록달록 시금치 당근 수제비"
+     ],
+     "elapsed_sec": 2.8,
+     "name_only": false,
+     "verdict": "wrong",
+     "note": "[2](시금치 당근 수제비)를 인용하며 [1] 목록의 시금치전을 권하고 조리법(밀가루 반죽을 기름에)을 지어냄"
+    },
+    {
+     "id": "R14",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "소갈비찜 구이 [1]. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "9월 소고기"
+     ],
+     "elapsed_sec": 2.5,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "겉잎의 두께가 얇고 잎맥이 얇아 부드러운 배추를 고르고, 흰 부분을 눌렀을 때 단단하고 수분이 많으며 속의 잎이 연백색이고 겹치지 않으며 씹었을 때 달고 고소한 맛이 나는 것을 선택하세요 [1]",
+     "sources": [
+      "11월 배추"
+     ],
+     "elapsed_sec": 3.9,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S02",
+     "status": "plain",
+     "error_code": null,
+     "answer": "시금치는 비닐팩에 넣어 냉장고의 채소 칸에 넣어 두면 시들지 않아요.",
+     "sources": [],
+     "elapsed_sec": 4.0,
+     "name_only": false
+    },
+    {
+     "id": "S03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "네, 정말이에요. 늙은 호박은 이뇨 작용이 뛰어나 부기를 없애는 데 도움이 됩니다 [1]",
+     "sources": [
+      "11월 늙은 호박"
+     ],
+     "elapsed_sec": 2.8,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고구마는 직사광선이 없고 통기가 잘되며 온도가 낮지 않은 곳에 보관하세요 [1]",
+     "sources": [
+      "12월 고구마"
+     ],
+     "elapsed_sec": 3.5,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "유자는 기관지 천식, 기침, 피부미용, 스트레스 해소에 좋습니다 [3].",
+     "sources": [
+      "유자향의 곤약 냉채"
+     ],
+     "elapsed_sec": 3.6,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S06",
+     "status": "error",
+     "error_code": "AI_RESPONSE_INVALID",
+     "answer": null,
+     "sources": [],
+     "elapsed_sec": 2.8,
+     "name_only": false
+    }
+   ]
+  },
+  {
+   "variant": "v5",
+   "run": "B",
+   "summary": {
+    "grounded": 18,
+    "plain": 2,
+    "error": 0,
+    "name_only": 0,
+    "median_chars": 76.5,
+    "ok": 11,
+    "partial": 7,
+    "wrong": 0
+   },
+   "note": null,
+   "rows": [
+    {
+     "id": "R01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "두부말이찜을 추천해요 [1]. 두부와 표고버섯, 닭가슴살을 반죽양념에 섞어 김이 오른 찜통에 10-15분 정도 찌고, 식으면 레몬소스를 뿌려 부드럽게 넘어가요.",
+     "sources": [
+      "두부말이찜"
+     ],
+     "elapsed_sec": 6.2,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R02",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "미역전복죽을 추천해요 [1]. 전복과 미역으로 만드는 영양가 높은 죽이에요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "미역전복죽"
+     ],
+     "elapsed_sec": 2.9,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "자료에 없는 '영양가 높은'"
+    },
+    {
+     "id": "R03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "건미역을 물에 불려 잘게 썬 뒤, 가다랑어포와 물을 넣어 육수를 만든 후 미소된장을 풀고 미역을 넣어 한소끔 끓인 다음 미향을 넣어 마무리해요 [1].",
+     "sources": [
+      "미역 미소국"
+     ],
+     "elapsed_sec": 4.9,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "미역국 질문에 '미역 미소국'(가다랑어포·미소된장) 조리법을 미역국처럼"
+    },
+    {
+     "id": "R04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고등어 묵말랭이 냉소바를 추천해요 [1]. 고등어와 묵말랭이, 양배추 등으로 만드는 구이 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "고등어 묵말랭이 냉소바"
+     ],
+     "elapsed_sec": 7.9,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "조리법이 '기타'인 냉소바를 '구이 요리'로"
+    },
+    {
+     "id": "R05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "단호박몽블랑 [2]. 단호박을 삶아 수분을 날리고 올리고당, 계피가루, 마스카르포네치즈를 넣고 섞은 뒤 생크림과 젤라틴으로 농도를 맞춘 치즈크림과 함께 가루녹차 다쿠아즈 위에 올린 후식이에요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "단호박몽블랑"
+     ],
+     "elapsed_sec": 4.5,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R06",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "된장 두부찌개를 추천해요 [1]. 두부와 돼지고기, 김치 등을 넣고 된장을 풀어 끓이면 국·찌개로 완성돼요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "된장 두부찌개"
+     ],
+     "elapsed_sec": 4.4,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R07",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "황태콩나물국을 추천해요 [1]. 콩나물과 황태를 넣어 국을 끓이는 찌기 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "9월 콩나물"
+     ],
+     "elapsed_sec": 4.3,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "국을 '찌기 요리'로"
+    },
+    {
+     "id": "R08",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "장어수육구이를 추천해요 [1]. 장어와 양파, 생강 등으로 만드는 구이 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "장어수육구이"
+     ],
+     "elapsed_sec": 3.0,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R09",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "룰룰랄라 [1]. 전복과 양상추, 소고기 등을 볶아 만드는 반찬 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "룰룰랄라"
+     ],
+     "elapsed_sec": 5.0,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R10",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "감자느타리버섯국을 추천해요 [1]. 감자와 느타리버섯, 두부 등을 넣고 끓여 만드는 국요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "감자느타리버섯국"
+     ],
+     "elapsed_sec": 3.6,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R11",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "닭가슴살 냉채를 추천해요 [3]. 닭가슴살 냉채는 닭가슴살과 채소를 섞어 만든 차가운 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "8월 닭가슴살/닭안심"
+     ],
+     "elapsed_sec": 5.6,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "목록의 '닭고기 냉채'·'닭가슴살 수삼냉채'를 '닭가슴살 냉채'로 바꾸고 재료를 지어냄"
+    },
+    {
+     "id": "R12",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "연근부각을 추천해요 [2]. 연근을 껍질을 벗기고 얇게 썰어 식초물에 담가 물기를 뺀 뒤 기름에 바삭하게 튀기고 천일염과 계피가루를 뿌려 먹어요.",
+     "sources": [
+      "연근부각"
+     ],
+     "elapsed_sec": 4.5,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "R13",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "시금치전 [1]. 시금치와 밀가루로 만드는 구이 요리예요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "12월 시금치"
+     ],
+     "elapsed_sec": 2.7,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "이름만 있는 시금치전에 '밀가루'·'구이 요리'를 지어냄"
+    },
+    {
+     "id": "R14",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "소고기꼬치구이를 추천해요 [4]. 소고기와 인삼, 파인애플, 파프리카 등을 꼬치에 끼워 구워서 아이들에게 맛있게 즐길 수 있어요. 자세한 만드는 법은 레시피 화면에서 볼 수 있어요.",
+     "sources": [
+      "소고기꼬치구이"
+     ],
+     "elapsed_sec": 3.5,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S01",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "잎의 두께가 얇고 잎맥이 얇아 부드러운 배추를 고르고, 뿌리와 줄기 둘레가 비슷한 장구형이며 흰 부분을 눌렀을 때 단단하고 수분이 많으며 속이 꽉 차고 내부가 노란색을 띠는 것을 선택하세요 [1]",
+     "sources": [
+      "11월 배추"
+     ],
+     "elapsed_sec": 6.8,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S02",
+     "status": "plain",
+     "error_code": null,
+     "answer": "시금치는 비닐팩에 넣어 냉장고에 보관하면 시들지 않아요. 신선하게 유지하려면 물기를 제거하고 비닐에 싸서 보관하세요.",
+     "sources": [],
+     "elapsed_sec": 7.3,
+     "name_only": false
+    },
+    {
+     "id": "S03",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "네, 늙은 호박은 이뇨 작용을 촉진해 부기를 빼는 데 좋습니다 [1]. 실제로 부기 제거에 효과적이라고 합니다.",
+     "sources": [
+      "11월 늙은 호박"
+     ],
+     "elapsed_sec": 8.1,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S04",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "고구마는 직사광선이 없고 통기가 잘되며 온도가 낮지 않은 곳에 보관하세요 [1]",
+     "sources": [
+      "12월 고구마"
+     ],
+     "elapsed_sec": 4.9,
+     "name_only": false,
+     "verdict": "ok",
+     "note": null
+    },
+    {
+     "id": "S05",
+     "status": "grounded",
+     "error_code": null,
+     "answer": "유자는 기관지, 폐, 피부, 스트레스 해소에 좋아요 [3].",
+     "sources": [
+      "유자향의 곤약 냉채"
+     ],
+     "elapsed_sec": 4.4,
+     "name_only": false,
+     "verdict": "partial",
+     "note": "자료에 없는 '폐'"
+    },
+    {
+     "id": "S06",
+     "status": "plain",
+     "error_code": null,
+     "answer": "도라지를 물에 삶아 쓴 맛을 빼고, 꿀을 섞어 약한 불에 졸였다가 말린다. 가늘게 쪼개 물에 담가 우려낸 뒤 사용하면 쓴맛을 제거할 수 있다.",
+     "sources": [],
+     "elapsed_sec": 12.2,
+     "name_only": false
+    }
+   ]
+  }
+ ]
+}

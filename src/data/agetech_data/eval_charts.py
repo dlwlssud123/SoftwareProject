@@ -359,33 +359,83 @@ def chart_nutrition(server_json: Path) -> Path:
 # ---------------------------------------------------------------- 그림 4·5: 추천
 
 
-def chart_recommendation(results_path: Path) -> tuple[Path, Path]:
+def _recommendation_spread(results_path: Path) -> dict:
+    """추천 결과 하나 → 날짜·규칙·추천 수·레시피별 횟수(많은 순)."""
     res = json.loads(results_path.read_text(encoding="utf-8"))
     items = [i for r in res["runs"] for i in r.get("items", [])]
-    counts = Counter(i["name"] for i in items).most_common()
-    top, rest = counts[:8], counts[8:]
-    rows = [*top, (f"나머지 {len(rest)}개 레시피", sum(c for _, c in rest))]
-    svg = Svg(
-        90 + len(rows) * 30 + 30,
-        f"식단 추천 {len(items)}개가 몇 개 레시피에 몰렸나",
-        f"이용자 조건 시나리오 {len({r['scenario'] for r in res['runs']})}개 · 서로 다른 레시피 {len(counts)}개 / 게시 레시피 {res['pool']['recipes']:,}개",
+    versions = sorted(
+        {r["rules_version"] for r in res["runs"] if r.get("rules_version")}
     )
-    left, right, h = 250, W - 70, 20
-    vmax = max(c for _, c in rows)
-    y = 76
-    for name, c in rows:
-        svg.text(left - 10, y + h / 2 + 4, name, size=12, anchor="end")
-        x1 = left + (right - left) * c / vmax
-        svg.path(
-            hbar(left, y, x1, h), BLUE if not name.startswith("나머지") else "#84b9f3"
+    _, month, day = res["started_at"][:10].split("-")
+    return {
+        "res": res,
+        "label": f"{int(month)}/{day} · {', '.join(versions) or '규칙 미상'}",
+        "items": len(items),
+        "counts": Counter(i["name"] for i in items).most_common(),
+    }
+
+
+def chart_recommendation(
+    results_path: Path, before_path: Path | None = None
+) -> tuple[Path, Path]:
+    """추천이 몇 개 레시피에 몰렸나 — before_path가 있으면 같은 시나리오의 규칙 변경 전후를 위아래로."""
+    after = _recommendation_spread(results_path)
+    spreads = [_recommendation_spread(before_path), after] if before_path else [after]
+    res = after["res"]
+    title = f"식단 추천 {after['items']}개가 몇 개 레시피에 몰렸나" + (
+        " — 동점 순서를 고친 PR #100 전후" if before_path else ""
+    )
+    scenarios = len(
+        {r["scenario"] for r in res["runs"] if r["scenario"].startswith("S")}
+    )
+    svg = Svg(
+        96 + len(spreads) * 36 + 58,
+        title,
+        f"같은 요청 {len(res['runs'])}번(이용자 조건 시나리오 {scenarios}개 × 끼니 4 + 같은 끼니 이어 요청) · "
+        f"게시 레시피 {res['pool']['recipes']:,}개",
+    )
+    shades = (RAMP[2], RAMP[1], RAMP[0])
+    x = 24
+    for color, label in zip(shades, ("가장 많이 나온 5개", "6~10위", "나머지 레시피")):
+        x = svg.swatch(x, 78, color, label)
+    left, width, h = 190, W - 190 - 140, 22
+    y = 96
+    for s in spreads:
+        c = [n for _, n in s["counts"]]
+        parts = [
+            (sum(c[:5]), shades[0]),
+            (sum(c[5:10]), shades[1]),
+            (sum(c[10:]), shades[2]),
+        ]
+        svg.text(left - 10, y + h / 2 + 4, s["label"], size=12, anchor="end")
+        stacked_row(
+            svg, left, y, width, h, [(v, col, str(v)) for v, col in parts], s["items"]
         )
-        svg.text(x1 + 6, y + h / 2 + 4, f"{c}회", size=11)
-        y += h + 10
+        svg.text(
+            left + width + 10,
+            y + h / 2 + 4,
+            f"서로 다른 {len(s['counts'])}개",
+            size=12,
+            weight=700,
+        )
+        y += h + 14
+    top = " · ".join(
+        f"{s['label'].split(' ')[0]} {s['counts'][0][0]} {s['counts'][0][1]}회"
+        for s in spreads
+    )
+    svg.text(24, y + 14, f"가장 많이 나온 레시피 — {top}", size=11, fill=MUTED)
+    svg.text(
+        24,
+        y + 32,
+        "막대 안 숫자는 추천 횟수(합 = 추천 수). 오른쪽은 추천에 한 번이라도 나온 레시피 수.",
+        size=11,
+        fill=MUTED,
+    )
     p1 = svg.save("rec_concentration.svg")
 
     gaps = res.get("exclusion_gaps") or []
     svg = Svg(
-        100 + len(gaps) * 34 + 20,
+        100 + len(gaps) * 34 + 44,
         "재료 제외를 글자로만 거르면 빠져나가는 레시피",
         "프로필 '제외 재료'에 낱말을 적었을 때 — 같은 식품이 든 게시 레시피(알레르기 판정 기준) 중",
     )
@@ -416,6 +466,13 @@ def chart_recommendation(results_path: Path) -> tuple[Path, Path]:
             fill=MUTED,
         )
         y += h + 12
+    svg.text(
+        24,
+        y + 14,
+        "식단 추천 규칙 meal-rules-6(12/04 배포)부터 이 낱말들은 알레르기 판정으로도 걸러, 지금 추천에서는 빠지지 않는다.",
+        size=11,
+        fill=MUTED,
+    )
     p2 = svg.save("exclusion_gap.svg")
     return p1, p2
 
@@ -431,15 +488,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--recommendation",
         type=Path,
+        default=paths.REPORTS_DIR / "samples" / "recommendation_eval_20261204.json",
+    )
+    ap.add_argument(
+        "--recommendation-before",
+        type=Path,
         default=paths.REPORTS_DIR / "samples" / "recommendation_eval_20261203.json",
+        help="비교할 앞 추천 결과(규칙 변경 전). 없는 파일이면 비교 없이 그림",
     )
     args = ap.parse_args(argv)
     samples = paths.REPORTS_DIR / "samples"
+    before = args.recommendation_before
     made = [
         chart_rag_hit(paths.RAG_SEARCH_REPORT),
         chart_answer_eval(samples),
         chart_nutrition(args.server_json),
-        *chart_recommendation(args.recommendation),
+        *chart_recommendation(
+            args.recommendation, before if before and before.is_file() else None
+        ),
     ]
     for p in made:
         print(p.relative_to(paths.REPO_ROOT).as_posix())

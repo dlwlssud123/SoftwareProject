@@ -6,6 +6,12 @@ everyday questions, so it uses the evidence only when the best food chunk is a s
 docs/data/rag_search_report.md scored above it, and off-topic questions below). Otherwise, or when the
 embedding service / index is unavailable, it returns None and the caller answers as before, so the
 assistant is never worse than without retrieval. One model call either way.
+
+The search keeps one chunk per source, so the best source also brings its next-closest chunk. On
+2026-12-04 a spinach storage question matched the eating section of the seasonal food first, so the
+model never saw the storage text and answered with another food's storage advice. Seasonal foods are
+now split into origin / efficacy / buying / storage / eating sections (agetech_data.rag.chunks), and the
+next chunk still covers a question that spans two of them.
 """
 
 import json
@@ -27,10 +33,40 @@ logger = logging.getLogger("uvicorn.error")
 NUMBER = re.compile(r"\s*\[\d+(?:\s*,\s*\d+)*\]")
 URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
 SPACES = re.compile(r"[ \t]{2,}")
+# The next-closest chunk of one source, visible under the same rules as docs/data/sql/rag_search.sql
+# (active index, published source row, same embedding model, not ended).
+NEXT_CHUNK = text(
+    """
+SELECT c.chunk_id, c.content
+FROM rag_chunk c
+JOIN rag_index_version v ON v.index_version = c.index_version AND v.status = 'active'
+JOIN rag_source_active s ON s.source_type = c.source_type AND s.source_id = c.source_id
+                        AND s.record_sha256 = c.source_record_sha256
+WHERE c.status = 'active'
+  AND c.embedding_model = :embedding_model
+  AND c.source_type = :source_type
+  AND c.source_id = :source_id
+  AND c.chunk_id <> :chunk_id
+  AND (c.period_end IS NULL OR c.period_end >= current_date)
+ORDER BY c.embedding <=> CAST(:q AS vector), c.chunk_id
+LIMIT 1
+"""
+)
+
+
+def with_next_chunk(content: str, extra: str) -> str:
+    """Append another chunk of the same source, without repeating its heading line."""
+    head, newline, rest = extra.partition("\n")
+    if newline and head == content.partition("\n")[0]:
+        extra = rest
+    return content + "\n" + extra
 
 
 def retrieve(db, vector) -> list[Hit]:
-    """Top published food chunks (one per recipe / seasonal food) for the question vector."""
+    """Top published food chunks (one per recipe / seasonal food) for the question vector.
+
+    The first source also carries its next-closest chunk under the same number.
+    """
     try:
         db.execute(text("SET LOCAL TIME ZONE 'Asia/Seoul'"))
         version = (
@@ -59,12 +95,31 @@ def retrieve(db, vector) -> list[Hit]:
             .mappings()
             .all()
         )
+        extra = None
+        if rows:
+            extra = (
+                db.execute(
+                    NEXT_CHUNK,
+                    {
+                        "q": json.dumps(vector),
+                        "embedding_model": MODEL_ID,
+                        "source_type": rows[0]["source_type"],
+                        "source_id": rows[0]["source_id"],
+                        "chunk_id": rows[0]["chunk_id"],
+                    },
+                )
+                .mappings()
+                .one_or_none()
+            )
     except SQLAlchemyError:
         db.rollback()
         return []
     hits = []
     for rank, row in enumerate(rows, 1):
         chunk = dict(row)
+        if rank == 1 and extra is not None:
+            chunk["content"] = with_next_chunk(chunk["content"], extra["content"])
+            chunk["next_chunk_id"] = extra["chunk_id"]
         checked = chunk["source_checked_at"]
         chunk["source_checked_at"] = (
             checked.isoformat() if checked is not None else None
@@ -106,14 +161,18 @@ def answer(db, message) -> ChatResult | None:
         and len(selected) == len(shown)
     )
     if not valid:
+        # Reason codes only: no question, answer or source text in logs.
         if shown or generated.citations or has_url:
-            # Reason codes only: no question, answer or source text in logs.
             logger.warning(
                 "Food answer used without sources reason=%s",
                 "url"
                 if has_url
                 else f"citations shown={sorted(shown & {1, 2, 3, 4, 5})}",
             )
+        else:
+            # Strong evidence, but the model judged no source fits the question. Without this
+            # line a plain answer here looks the same as a weak match in the logs.
+            logger.info("Food answer used without sources reason=no_citations")
         # The model answered generally (no matching source) or its numbers do not match the
         # sources: keep the text without numbers or model URLs, attach nothing. No second call.
         plain = SPACES.sub(" ", NUMBER.sub("", URL.sub("", generated.answer))).strip()

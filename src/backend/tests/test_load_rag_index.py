@@ -375,3 +375,46 @@ def test_documented_search_sql_runs_on_the_migrated_tables(db, tmp_path):
     assert search(allergies=["새우"]) == [("recipe:1:all:2", 0.8)]
     assert search(source_types=["welfare_central", "welfare_local"]) == []
     assert search(embedding_model="other-model") == []
+
+
+def test_food_retrieval_adds_the_next_chunk_of_the_best_source(
+    db, tmp_path, monkeypatch
+):
+    from app.services import food_rag
+
+    hashes = import_recipes(db, tmp_path)
+    first = hashes["1"][1]
+    rows = [
+        chunk("recipe", "1", first, version="V1", axis=0, content="[레시피] 1\n재료"),
+        chunk(
+            "recipe",
+            "1",
+            first,
+            version="V1",
+            n=2,
+            axis=1,
+            content="[레시피] 1\n만드는 법",
+        ),
+        chunk(
+            "recipe",
+            "1",
+            first,
+            version="V1",
+            n=3,
+            axis=2,
+            content="[레시피] 1\n저염 팁",
+        ),
+        chunk("recipe", "2", hashes["2"][1], version="V1", axis=3),
+    ]
+    apply(db, loader.prepare(write_index(tmp_path / "rag", "V1", rows)))
+    monkeypatch.setattr(food_rag, "MODEL_ID", MODEL)
+    hits = food_rag.retrieve(db, [0.6, 0.8] + [0.0] * 1022)
+    db.commit()
+    # One hit per source as before; the best one also carries its next-closest chunk.
+    assert [(h.chunk["chunk_id"], h.similarity) for h in hits] == [
+        ("recipe:1:all:2", 0.8),
+        ("recipe:2:all:1", 0.0),
+    ]
+    assert hits[0].chunk["content"] == "[레시피] 1\n만드는 법\n재료"
+    assert hits[0].chunk["next_chunk_id"] == "recipe:1:all:1"
+    assert "next_chunk_id" not in hits[1].chunk

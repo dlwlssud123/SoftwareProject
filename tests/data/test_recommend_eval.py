@@ -189,6 +189,46 @@ def test_report_counts_repeat_overlap_and_is_deterministic():
     assert "점심 1→2 1개" in text
 
 
+def test_mixed_source_catalog_renders_new_rules_without_legacy_id_statistics():
+    recipes = [
+        _recipe("460", "채소밥"),
+        _recipe(
+            "epis:460",
+            "간단 국수",
+            category="국수",
+            ingredients=tuple("쌀 물 달걀 당근 파 양파 소금".split()),
+            steps=5,
+        ),
+    ]
+    pool = re_.pool_stats(recipes)
+    assert pool["recipes"] == 2
+    assert "recipe_id" not in pool
+    items = [
+        _item(recipes[0], []),
+        _item(
+            recipes[1],
+            [
+                "선택한 식사 시간에 맞는 메뉴 유형이에요.",
+                "재료 7가지, 조리 5단계예요.",
+                re_.REASON_SODIUM,
+            ],
+        ),
+    ]
+    results = {
+        "base_url": "https://x",
+        "started_at": "s",
+        "finished_at": "f",
+        "pool": pool,
+        "runs": [dict(_run(items), rules_version="meal-rules-9")],
+    }
+    analysis = re_.analyze(results)
+    assert analysis["reason_counts"] == {("재료·단계 수", True): 1}
+    text = re_.render(results, analysis, results_rel="r.json")
+    assert "추천된 레시피 번호" not in text
+    assert "서로 다른 레시피 | 2개 / 추천 2개" in text
+    assert "기존 원천 메뉴 유형 기준과 일치" in text
+
+
 def test_exclusion_gaps_count_same_food_under_other_names():
     pork = _recipe("1", "돼지갈비찜", ingredients=("돼지갈비",), detected=("돼지고기",))
     pork["allergens"]["detected"][0]["evidence"] = [{"ingredient": "돼지갈비"}]

@@ -11,15 +11,17 @@
 
 - 제외 조건: 알레르기 제외는 응답 레시피의 알레르기 판정(검출·확인 필요·판단 불가)에 제외 항목이 없는지 보고,
   따로 정한 낱말 목록으로 재료 글을 한 번 더 훑는다(목록은 KEYWORDS — 걸린 것은 사람이 본다).
-  재료 제외('돼지고기')는 서버가 글자 포함으로 거르므로, 레시피 알레르기 판정에 '돼지고기'가 검출된 추천을
-  '이용자 뜻과 다를 수 있음'(삼겹살·목살처럼 글자가 다른 부위)으로 센다.
+  재료 제외('돼지고기')는 서버가 글자 포함으로 거르고, meal-rules-6부터는 알레르기 항목과 같은 낱말이면 판정으로도
+  거른다. 레시피 알레르기 판정에 '돼지고기'가 검출된 추천을 '이용자 뜻과 다를 수 있음'(삼겹살·목살처럼 글자가
+  다른 부위)으로 센다.
 - 반복: 한 번의 추천 안 같은 메뉴, 같은 이용자가 같은 끼니를 이어 요청할 때 앞 추천과 겹치는 메뉴 수.
 - 다양성: 한 번의 추천(5개) 안 메뉴 유형·조리법 가짓수, 끼니에 맞는 메뉴 유형 비율, 전체에서 서로 다른 레시피 수.
 - 이유 일치: 추천 이유 문장을 레시피 자료와 다시 맞춘다 — 건강 조건 이유('나트륨이 적은 편'·'탄수화물 비율이
   낮은 편')는 수집 때 받은 게시 레시피 전체의 중앙값보다 실제로 낮은지, 좋아하는 재료·식사 시간 유형·재료/단계 수·
   이달의 식재료 이유는 그 레시피에 실제로 맞는지.
-- 화면 숫자: 앱 추천 화면은 원천 표기 영양(1인분 기준 불명)을 보여 준다. 고혈압 이유가 붙은 추천 중 원천 표기로
-  잰 나트륨 밀도가 원천 중앙값 이상인 것(화면 숫자로는 '적은 편'으로 안 보일 수 있음)을 센다.
+- 화면 숫자: 앱 추천 화면은 12/04 앱 수정(PR #102)부터 재료 계산 영양(상세 화면과 같은 값)을 보여 준다. 그 전 앱은
+  원천 표기 영양(1인분 기준 불명)을 보여 줬으므로, 고혈압 이유가 붙은 추천 중 원천 표기로 잰 나트륨 밀도가 원천
+  중앙값 이상인 것(옛 앱 화면 숫자로는 '적은 편'으로 안 보일 수 있음)을 센다.
 
 같은 입력이면 같은 출력(보고서에 만든 시각을 넣지 않음).
 """
@@ -28,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import sys
 import time
@@ -197,15 +200,18 @@ def pool_stats(recipes: list[dict]) -> dict:
         }
 
     dens = [(r.get("computed_nutrition") or {}).get("density") or {} for r in recipes]
-    return {
+    stats = {
         "recipes": len(recipes),
         "sodium_mg_per_1000kcal": med(d.get("sodium_mg_per_1000kcal") for d in dens),
         "carbohydrate_energy_pct": med(d.get("carbohydrate_energy_pct") for d in dens),
         "source_sodium_mg_per_1000kcal": med(
             _source_sodium_density(r.get("nutrition") or {}) for r in recipes
         ),
-        "recipe_id": med(int(r["recipe_id"]) for r in recipes),
     }
+    # Legacy sequence numbers have meaning only within the original data source.
+    if recipes and all(r["recipe_id"].isdecimal() for r in recipes):
+        stats["recipe_id"] = med(int(r["recipe_id"]) for r in recipes)
+    return stats
 
 
 def _squash(text: str | None) -> str:
@@ -378,6 +384,7 @@ def check_run(run: dict, pool: dict) -> dict:
 def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
     c: Counter = Counter()
     dens = it.get("density") or {}
+    rules_number = _rules_number(run.get("rules_version"))
 
     def verdict(kind: str, ok: bool, why: str):
         c[(kind, ok)] += 1
@@ -386,12 +393,16 @@ def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
 
     for reason in it["reasons"]:
         if REASON_SODIUM in reason:
+            if rules_number >= 7:
+                continue  # The catalog median no longer matches the eligible pool.
             v, m = (
                 dens.get("sodium_mg_per_1000kcal"),
                 pool["sodium_mg_per_1000kcal"]["median"],
             )
             verdict("나트륨 적은 편", v is not None and v < m, f"{v} ≥ 중앙 {m}")
         elif REASON_CARB in reason:
+            if rules_number >= 7:
+                continue
             v, m = (
                 dens.get("carbohydrate_energy_pct"),
                 pool["carbohydrate_energy_pct"]["median"],
@@ -409,6 +420,8 @@ def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
                 f"{liked} 재료 목록에 없음",
             )
         elif "식사 시간에 맞는 메뉴 유형" in reason:
+            if rules_number >= 7:
+                continue  # The historical source categories lack the new dish roles.
             verdict(
                 "식사 시간 유형",
                 it["category"] in TIME_CATEGORIES[run["meal_time"]],
@@ -416,9 +429,13 @@ def _check_reasons(it: dict, run: dict, pool: dict, bad: list) -> Counter:
             )
         elif reason.startswith("재료 ") and "단계예요" in reason:
             want = f"재료 {it['n_ingredients']}가지, 조리 {it['n_steps']}단계예요."
+            max_ingredients, max_steps = (10, 6) if rules_number >= 8 else (6, 4)
             verdict(
                 "재료·단계 수",
-                reason == want and it["n_ingredients"] <= 6 and it["n_steps"] <= 4,
+                reason == want
+                and 1 <= it["n_ingredients"] <= max_ingredients
+                and 1 <= it["n_steps"] <= max_steps
+                and (rules_number < 8 or not it["missing_step_nos"]),
                 reason,
             )
         elif "이달의 식재료" in reason:
@@ -538,6 +555,7 @@ def render(
     )
     w("")
     versions = sorted({r.get("rules_version") for r in runs if r.get("rules_version")})
+    updated_meal_rules = any(_rules_number(v) >= 7 for v in versions)
     w("| 항목 | 값 |")
     w("|---|---|")
     w(
@@ -588,9 +606,8 @@ def render(
             + " |"
         )
     w(f"| 추천 이유 일치(검사할 수 있는 이유 문장) | {_pct(reason_ok, reason_all)} |")
-    w(
-        f"| 끼니에 맞는 메뉴 유형 | {_pct(sum(c['time_fit'] for c in checks.values()), len(items))} |"
-    )
+    time_label = "기존 원천 메뉴 유형 기준과 일치" if updated_meal_rules else "끼니에 맞는 메뉴 유형"
+    w(f"| {time_label} | {_pct(sum(c['time_fit'] for c in checks.values()), len(items))} |")
     w(
         f"| 한 번의 추천(5개) 안 메뉴 유형 가짓수 | 중앙 {statistics.median(c['categories'] for c in checks.values())} "
         f"(최소 {min(c['categories'] for c in checks.values())}) |"
@@ -598,7 +615,7 @@ def render(
     w(
         f"| 서로 다른 레시피 | {len({i['recipe_id'] for i in items})}개 / 추천 {len(items)}개 |"
     )
-    if pool.get("recipe_id"):
+    if pool.get("recipe_id") and items and all(i["recipe_id"].isdecimal() for i in items):
         ids = [int(i["recipe_id"]) for i in items]
         w(
             f"| 추천된 레시피 번호 | 중앙 {statistics.median(ids):g}, 최대 {max(ids)} "
@@ -624,34 +641,47 @@ def render(
         )
     w("")
     s = a["screen"]
+    w(
+        "- 앱 추천 화면은 12/04 앱 수정(PR #102)부터 이유와 같은 기준인 재료 계산 영양(상세 화면과 같은 값)을 보여 준다. "
+        "아래는 그 전 앱(원천 표기 영양, 1인분 기준 불명)을 쓰는 이용자에게 보이는 어긋남이다."
+    )
     lead = (
-        f"- 앱 추천 화면은 원천 표기 영양(1인분 기준 불명)을 보여 준다. 고혈압 이유가 붙은 추천 {s['items']}개 중 원천 표기가 "
+        f"- 고혈압 이유가 붙은 추천 {s['items']}개 중 원천 표기가 "
         f"있는 {s['source_known']}개를 원천 값으로 다시 재면, 나트륨 밀도가 원천 중앙값"
         f"({pool['source_sodium_mg_per_1000kcal']['median']:,} mg/1,000 kcal) 이상인 레시피는 "
     )
     if s["source_not_low"]:
         w(
             lead
-            + f"{len(s['source_not_low'])}개({', '.join(s['source_not_low'])}) — 화면 숫자와 '나트륨이 적은 편' 이유가 "
-            "어긋나 보일 수 있다."
+            + f"{len(s['source_not_low'])}개({', '.join(s['source_not_low'])}) — 옛 앱 화면 숫자와 '나트륨이 적은 편' "
+            "이유가 어긋나 보일 수 있다."
         )
     else:
-        w(lead + "없다 — 화면 숫자로 봐도 이유와 어긋나지 않는다.")
+        w(lead + "없다 — 옛 앱 화면 숫자로 봐도 이유와 어긋나지 않는다.")
     if s["suspect"]:
         w(
             f"- 고혈압 이유가 붙은 추천 중 원천 영양값 이상 의심(탄단지 열량과 2배 이상 차이) 레시피: "
-            f"{', '.join(s['suspect'])} — 화면의 원천 열량·나트륨은 믿기 어렵다."
+            f"{', '.join(s['suspect'])} — 옛 앱 화면의 원천 열량·나트륨은 믿기 어렵다."
         )
     w("")
 
     gaps = results.get("exclusion_gaps") or []
     if gaps:
+        closed = bool(versions) and all(_rules_number(v) >= 6 for v in versions)
         w("## 2-1. 재료 제외 — 글자 맞춤의 빈틈 (게시 레시피 전체)")
         w("")
-        w(
-            "이용자가 프로필에 적는 제외 재료는 서버가 글자 포함으로 거른다. 같은 식품이 다른 이름으로 적힌 레시피는 "
-            "걸러지지 않는다. '같은 식품이 든 레시피'는 레시피 알레르기 판정(재료 이름 기준)에 그 항목이 검출된 것."
-        )
+        if closed:
+            w(
+                "이용자가 프로필에 적는 제외 재료는 서버가 글자 포함으로 거르고, `meal-rules-6`부터는 낱말이 알레르기 항목 "
+                "이름과 같으면(돼지고기·소고기/쇠고기·닭고기·달걀/계란·우유·새우 등) 레시피 알레르기 판정으로도 거른다. "
+                "아래 표는 글자 맞춤만으로는 빠져나가는 레시피 수로, 지금 규칙에서는 이 낱말들의 빈틈이 판정으로 닫혔다. "
+                "'같은 식품이 든 레시피'는 레시피 알레르기 판정(재료 이름 기준)에 그 항목이 검출된 것."
+            )
+        else:
+            w(
+                "이용자가 프로필에 적는 제외 재료는 서버가 글자 포함으로 거른다. 같은 식품이 다른 이름으로 적힌 레시피는 "
+                "걸러지지 않는다. '같은 식품이 든 레시피'는 레시피 알레르기 판정(재료 이름 기준)에 그 항목이 검출된 것."
+            )
         w("")
         w(
             "| 제외 낱말 | 같은 식품이 든 레시피 | 글자로는 안 걸러짐 | 안 걸러지는 재료 이름(많은 순) |"
@@ -663,10 +693,16 @@ def render(
                 f"{_pct(g['slipped'], g['detected'])} | {', '.join(g['examples']) or '—'} |"
             )
         w("")
-        w(
-            "- 알레르기 항목으로 고르면(앱 알레르기 설정 → `exclude_allergens`) 판정 기준으로 걸러져 이 빈틈이 없다. "
-            "빈틈은 자유 입력 '제외 재료'에만 있다."
-        )
+        if closed:
+            w(
+                "- 알레르기 항목 이름이 아닌 낱말(예: 오이·버섯)은 지금도 글자 포함으로만 거른다. 앱 알레르기 설정"
+                "(`exclude_allergens`)은 처음부터 판정 기준이다."
+            )
+        else:
+            w(
+                "- 알레르기 항목으로 고르면(앱 알레르기 설정 → `exclude_allergens`) 판정 기준으로 걸러져 이 빈틈이 없다. "
+                "빈틈은 자유 입력 '제외 재료'에만 있다."
+            )
         w("")
 
     w("## 3. 시나리오별")
@@ -718,9 +754,22 @@ def render(
     w(f"## {6 if findings else 5}. 읽는 법·한계")
     w("")
     w(
-        "- 추천은 규칙(점수)으로 고르므로 같은 입력이면 같은 결과다. 다만 '최근 추천 상위 3개'(2일)와 이달의 식재료(월), "
-        "최근 식사 기록(7일)이 점수에 들어가 같은 이용자·날짜에 따라 달라진다. 시나리오마다 새 게스트라 식사 기록·이전 추천은 없다."
+        "- 추천은 규칙(점수)으로 고른다. '최근 추천 상위 3개'(2일)와 이달의 식재료(월), 최근 식사 기록(7일)이 점수에 "
+        "들어가 같은 이용자·날짜에 따라 달라진다. 시나리오마다 새 게스트라 식사 기록·이전 추천은 없다."
     )
+    if updated_meal_rules:
+        w("- 동점 메뉴의 순서는 요청마다 달라질 수 있다.")
+        w(
+            "- 최신 규칙의 건강 기준은 끼니별 적합 후보마다 달라진다. "
+            "건강 이유와 메뉴 유형 이유는 자동 일치율에서 제외했다. "
+            "간단한 조리는 표시된 재료와 단계 수를 확인하며 조리 난이도는 직접 확인해야 한다."
+        )
+    else:
+        w(
+            "- 점수가 같으면 `meal-rules-6`부터 이용자·날짜·끼니로 섞은 순서(해시)로 고른다(그 전 규칙은 레시피 번호 작은 순). "
+            "같은 이용자·같은 날·같은 끼니면 같은 결과지만, 다시 수집하면 게스트가 바뀌어 메뉴는 달라진다 — 수치(위반·이유 "
+            "일치·다양성)를 비교한다."
+        )
     w(
         "- 알레르기 판정은 재료 이름 기준이다(`allergens.basis`). 가공품 속 성분까지 보증하지 않으며 앱도 원문 확인을 안내한다."
     )
@@ -791,6 +840,12 @@ def cmd_report(args) -> int:
     args.report.write_text(text, encoding="utf-8", newline="\n")
     print(f"{len(a['runs'])}회 점검 → {_rel(args.report)}")
     return 0
+
+
+def _rules_number(version: str | None) -> int:
+    """'meal-rules-6' → 6 (모르면 0)."""
+    m = re.search(r"(\d+)$", version or "")
+    return int(m.group(1)) if m else 0
 
 
 def _sha(results: dict) -> str:

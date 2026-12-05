@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="324" viewBox="0 0 760 324" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
-<rect width="760" height="324" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="348" viewBox="0 0 760 348" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+<rect width="760" height="348" fill="#ffffff"/>
 <text x="24.0" y="30.0" font-size="16" fill="#191919" text-anchor="start" font-weight="700">재료 제외를 글자로만 거르면 빠져나가는 레시피</text>
 <text x="24.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">프로필 &#x27;제외 재료&#x27;에 낱말을 적었을 때 — 같은 식품이 든 게시 레시피(알레르기 판정 기준) 중</text>
 <rect x="24" y="65" width="10" height="10" rx="2" fill="#257de0"/>
@@ -41,4 +41,5 @@
 <text x="255.0" y="275.0" font-size="12" fill="#191919" text-anchor="middle" font-weight="700">124</text>
 <path d="M341.9,260.0 L344.0,260.0 Q346.1,260.0 346.1,262.1 L346.1,279.9 Q346.1,282.0 344.0,282.0 L341.9,282.0 Z" fill="#f47230"/>
 <text x="354.1" y="275.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">2% 빠짐</text>
+<text x="24.0" y="308.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">식단 추천 규칙 meal-rules-6(12/04 배포)부터 이 낱말들은 알레르기 판정으로도 걸러, 지금 추천에서는 빠지지 않는다.</text>
 </svg>
