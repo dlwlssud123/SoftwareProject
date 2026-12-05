@@ -644,8 +644,13 @@ def render(
         ("diabetes", "당뇨 — 탄수화물 열량 비율", "%"),
     ):
         h = a["health"][cond]
+        # 짝수 개 중앙값은 759.0999999999999처럼 찍힌다 — 표시만 소수 둘째 자리로(판정은 원래 값).
+        med, pool_med = (
+            "—" if v is None else f"{round(v, 2):g}"
+            for v in (h["median"], h["pool_median"])
+        )
         w(
-            f"| {label} | {h['items']} | {h['with_reason']} | {h['median']}{unit} | {h['pool_median']}{unit} |"
+            f"| {label} | {h['items']} | {h['with_reason']} | {med}{unit} | {pool_med}{unit} |"
         )
     w("")
     s = a["screen"]
