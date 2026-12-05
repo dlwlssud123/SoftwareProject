@@ -29,6 +29,35 @@ flock -n 9 || {
   exit 3
 }
 
+# Receive an approved key through stdin; never put it in argv or refresh logs.
+if [[ "${1:-}" == "--set-mafra-key" ]]; then
+  [[ $# == 1 ]] || { echo 'The --set-mafra-key mode does not accept other arguments.' >&2; exit 2; }
+  [[ -f "$root/.env" && ! -L "$root/.env" ]] || {
+    echo 'Server .env must be a regular file; MAFRA_API_KEY was not changed.' >&2
+    exit 1
+  }
+  mafra_key=
+  IFS= read -r mafra_key || [[ -n "$mafra_key" ]]
+  [[ "${#mafra_key}" -ge 32 && "${#mafra_key}" -le 512 && "$mafra_key" =~ ^[A-Za-z0-9+/=_-]+$ ]] || {
+    echo 'A valid MAFRA_API_KEY is required on stdin.' >&2
+    exit 2
+  }
+  mkdir -p -- "$root/backups"
+  backup="$root/backups/before-mafra-key-$(date -u +%Y%m%dT%H%M%SZ)-$$.env"
+  cp -p -- "$root/.env" "$backup"
+  chmod 600 -- "$backup"
+  temporary=$(mktemp "$root/.env.mafra.XXXXXX")
+  trap 'rm -f -- "$temporary"' EXIT
+  awk '!/^MAFRA_API_KEY=/' "$root/.env" > "$temporary"
+  [[ ! -s "$temporary" || "$(tail -c 1 "$temporary" | wc -l)" -eq 1 ]] || printf '\n' >> "$temporary"
+  printf 'MAFRA_API_KEY=%s\n' "$mafra_key" >> "$temporary"
+  chmod 600 -- "$temporary"
+  mv -f -- "$temporary" "$root/.env"
+  trap - EXIT
+  echo "MAFRA_API_KEY updated; previous server .env backed up to $backup"
+  exit 0
+fi
+
 compose=(docker compose --project-name "$project" --project-directory "$root" --env-file "$root/.env" --file "$root/compose.yaml")
 # Public data keys (from .env) and the import memory limit apply only to this one-off container.
 if [[ -f "$root/refresh.compose.yaml" ]]; then

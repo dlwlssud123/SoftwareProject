@@ -19,6 +19,7 @@ on:
           - welfare_only
           - full
           - epis_only
+          - epis_key_setup
           - dry_run
           - skip_refresh
 
@@ -41,6 +42,7 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.VALUEFLOW_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.VALUEFLOW_KNOWN_HOSTS }}
+          MAFRA_API_KEY: ${{ secrets.MAFRA_API_KEY }}
           DEPLOY_HOST: ${{ vars.VALUEFLOW_DEPLOY_HOST }}
           DEPLOY_PORT: ${{ vars.VALUEFLOW_DEPLOY_PORT }}
           DEPLOY_USER: ${{ vars.VALUEFLOW_DEPLOY_USER }}
@@ -73,6 +75,9 @@ jobs:
             epis_only)
               refresh_args="--epis-only"
               ;;
+            epis_key_setup)
+              refresh_args="--set-mafra-key"
+              ;;
             dry_run)
               refresh_args="--dry-run"
               ;;
@@ -98,7 +103,12 @@ jobs:
 
           # Execute refresh.sh on the target server; keep its output to report the RAG index result.
           status=0
-          ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "bash '$DEPLOY_DIR/refresh.sh' $refresh_args" 2>&1 | tee "$log" || status=$?
+          if [[ "$selected_mode" == epis_key_setup ]]; then
+            [[ -n "$MAFRA_API_KEY" ]] || { echo 'MAFRA_API_KEY secret is required for epis_key_setup.' >&2; exit 2; }
+            printf '%s\n' "$MAFRA_API_KEY" | ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "bash '$DEPLOY_DIR/refresh.sh' $refresh_args" 2>&1 | tee "$log" || status=$?
+          else
+            ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "bash '$DEPLOY_DIR/refresh.sh' $refresh_args" 2>&1 | tee "$log" || status=$?
+          fi
 
           # refresh.sh rebuilds the index in the embedding image after daily_refresh and prints one
           # "RAG index: ..." line. (daily_refresh's own rag steps still log no_embed_env; that is expected.)

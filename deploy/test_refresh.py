@@ -90,7 +90,42 @@ class RefreshScriptTest(unittest.TestCase):
             self.assertFalse(self.lines(base, "daily_refresh"))
             self.assertFalse(self.lines(base, "rag_index"))
 
-    def run_refresh(self, base: Path, root: Path, *args: str, **extra: str):
+    def test_server_key_setup_uses_stdin_and_keeps_a_private_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            secret = "a" * 64
+            result = self.run_refresh(
+                base, root, "--set-mafra-key", input_text=f"{secret}\n"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("MAFRA_API_KEY updated", result.stdout)
+            self.assertNotIn(secret, result.stdout + result.stderr)
+            self.assertIn("MAFRA_API_KEY=" + secret, (root / ".env").read_text())
+            self.assertEqual((root / ".env").stat().st_mode & 0o777, 0o600)
+            backup = next((root / "backups").glob("before-mafra-key-*.env"))
+            self.assertEqual(backup.read_text(), "POSTGRES_PASSWORD=x\n")
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            self.assertFalse((base / "docker.log").exists())
+
+    def test_server_key_setup_rejects_invalid_stdin_without_changing_env(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            before = (root / ".env").read_bytes()
+            result = self.run_refresh(
+                base, root, "--set-mafra-key", input_text="not-a-key\n"
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((root / ".env").read_bytes(), before)
+            self.assertFalse((root / "backups").exists())
+
+    def run_refresh(
+        self,
+        base: Path,
+        root: Path,
+        *args: str,
+        input_text: str | None = None,
+        **extra: str,
+    ):
         env = {
             **os.environ,
             "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
@@ -103,6 +138,7 @@ class RefreshScriptTest(unittest.TestCase):
             env=env,
             check=False,
             capture_output=True,
+            input=input_text,
             text=True,
         )
 
