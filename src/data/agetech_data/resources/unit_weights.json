@@ -561,6 +561,223 @@
    "grams": 18,
    "source": "product_label",
    "evidence": "식봄 '랜시푸드 춘권피(10인치 18g±1g*30입 550g/EA)' → 1장 18 g(https://www.foodspring.co.kr/goods/detail/386726, 2026-11-14 확인)"
+  },
+  {
+   "ingredient": "실파",
+   "unit": "뿌리",
+   "grams": 11.9,
+   "source": "khidi_2007_portion",
+   "evidence": "실파(6331) 1뿌리 가식부 11.9 g(5뿌리 45.3 g)(별첨 102쪽)"
+  },
+  {
+   "ingredient": "생강",
+   "unit": "쪽",
+   "grams": 19.3,
+   "source": "khidi_2007_portion",
+   "evidence": "생강(6186) 1알 23.6 g, 가식부 19.3 g — 1쪽을 1알로 봄(별첨 96쪽)"
+  },
+  {
+   "ingredient": "생강",
+   "unit": "개",
+   "grams": 19.3,
+   "source": "khidi_2007_portion",
+   "evidence": "생강(6186) 1알 23.6 g, 가식부 19.3 g — 1개를 1알로 봄(별첨 96쪽)"
+  },
+  {
+   "ingredient": "다진생강",
+   "unit": "쪽",
+   "grams": 19.3,
+   "source": "khidi_2007_portion",
+   "evidence": "생강(6186) 1알 가식부 19.3 g — 다지기 전 1쪽을 1알로 봄(별첨 96쪽)"
+  },
+  {
+   "ingredient": "밤",
+   "unit": "개",
+   "grams": 19.2,
+   "source": "khidi_2007_portion",
+   "evidence": "밤(5023) 가식부 1알 19.2 g(10알 190.2 g) — 1개를 1알로 봄(별첨 83쪽)"
+  },
+  {
+   "ingredient": "밤",
+   "unit": "톨",
+   "grams": 19.2,
+   "source": "khidi_2007_portion",
+   "evidence": "밤(5023) 가식부 1알 19.2 g(10알 190.2 g) — 1톨을 1알로 봄(별첨 83쪽)"
+  },
+  {
+   "ingredient": "밤",
+   "unit": "알",
+   "grams": 19.2,
+   "source": "khidi_2007_portion",
+   "evidence": "밤(5023) 가식부 1알 19.2 g(10알 190.2 g)(별첨 83쪽)"
+  },
+  {
+   "ingredient": "생밤",
+   "unit": "개",
+   "grams": 19.2,
+   "source": "khidi_2007_portion",
+   "evidence": "밤(5023) 가식부 1알 19.2 g(10알 190.2 g) — 1개를 1알로 봄(별첨 83쪽)"
+  },
+  {
+   "ingredient": "미나리",
+   "unit": "줄기",
+   "grams": 3.3,
+   "source": "khidi_2007_portion",
+   "evidence": "미나리(6145) 생것 10줄 42.0 g, 가식부 33.0 g → 1줄 3.3 g — 1줄기를 1줄로 봄(별첨 93쪽)"
+  },
+  {
+   "ingredient": "게맛살",
+   "unit": "개",
+   "grams": 27.0,
+   "source": "khidi_2007_portion",
+   "evidence": "수산가공품, 게맛살(11438) 1줄(1개) 27.0 g(별첨 132쪽)"
+  },
+  {
+   "ingredient": "마늘",
+   "unit": "톨",
+   "grams": 8.9,
+   "source": "khidi_2007_portion",
+   "evidence": "마늘(6108) 깐마늘 생것 1알 가식부 8.9 g — 1톨을 1알로 봄(별첨 92쪽)"
+  },
+  {
+   "ingredient": "꽃게",
+   "unit": "마리",
+   "grams": 128.2,
+   "source": "khidi_2007_portion",
+   "evidence": "게(11560) 전체 생것 '중' 1마리 315.7 g, 가식부 128.2 g(별첨 135쪽)"
+  },
+  {
+   "ingredient": "게",
+   "unit": "마리",
+   "grams": 128.2,
+   "source": "khidi_2007_portion",
+   "evidence": "게(11560) 전체 생것 '중' 1마리 315.7 g, 가식부 128.2 g(별첨 135쪽)"
+  },
+  {
+   "ingredient": "유부",
+   "unit": "개",
+   "grams": 6.7,
+   "source": "khidi_2007_portion",
+   "evidence": "유부(4021) 10개 67.0 g → 1개 6.7 g(별첨 81쪽)"
+  },
+  {
+   "ingredient": "유부",
+   "unit": "장",
+   "grams": 6.7,
+   "source": "khidi_2007_portion",
+   "evidence": "유부(4021) 10개 67.0 g → 1개 6.7 g — 1장을 1개로 봄(별첨 81쪽)"
+  },
+  {
+   "ingredient": "상추",
+   "unit": "잎",
+   "grams": 4.18,
+   "source": "khidi_2007_portion",
+   "evidence": "적상추(6184) 10장 46.4 g·청상추 10장 37.2 g → 1장 평균 4.18 g — 1잎을 1장으로 봄(별첨 96쪽)"
+  },
+  {
+   "ingredient": "도토리묵",
+   "unit": "모",
+   "grams": 551.8,
+   "source": "khidi_2007_portion",
+   "evidence": "도토리묵(5006) 전체 1개 551.8 g — 1모를 1개로 봄(별첨 82쪽)"
+  },
+  {
+   "ingredient": "라면",
+   "unit": "봉",
+   "grams": 105.3,
+   "source": "khidi_2007_portion",
+   "evidence": "라면(1030) 말린것 1봉지 108.0·110.0·98.0 g(세 제품) → 평균 105.3 g(별첨 65~66쪽)"
+  },
+  {
+   "ingredient": "라면",
+   "unit": "봉지",
+   "grams": 105.3,
+   "source": "khidi_2007_portion",
+   "evidence": "라면(1030) 말린것 1봉지 108.0·110.0·98.0 g(세 제품) → 평균 105.3 g(별첨 65~66쪽)"
+  },
+  {
+   "ingredient": "라면",
+   "unit": "개",
+   "grams": 105.3,
+   "source": "khidi_2007_portion",
+   "evidence": "라면(1030) 말린것 1봉지 108.0·110.0·98.0 g(세 제품) → 평균 105.3 g — 1개를 1봉지로 봄(별첨 65~66쪽)"
+  },
+  {
+   "ingredient": "꽁치",
+   "unit": "마리",
+   "grams": 125.1,
+   "source": "khidi_2007_portion",
+   "evidence": "꽁치(11056) 생것 '중1' 1마리 164.8 g, 가식부 125.1 g — 가식부가 적힌 '중' 행(별첨 125쪽)"
+  },
+  {
+   "ingredient": "죽순",
+   "unit": "개",
+   "grams": 50.5,
+   "source": "khidi_2007_portion",
+   "evidence": "죽순(생것)(6289) 생것 1개 가식부 50.5 g(별첨 100쪽)"
+  },
+  {
+   "ingredient": "조기",
+   "unit": "마리",
+   "grams": 103.1,
+   "source": "khidi_2007_portion",
+   "evidence": "조기(11390) 생것 '중1' 1마리 173.9 g, 가식부 103.1 g — 가식부가 적힌 '중' 행(별첨 130쪽)"
+  },
+  {
+   "ingredient": "갈치",
+   "unit": "토막",
+   "grams": 45.0,
+   "source": "khidi_2007_portion",
+   "evidence": "갈치(11032) 생것 1토막 56.2 g, 가식부 45.0 g(별첨 124쪽)"
+  },
+  {
+   "ingredient": "마른오징어",
+   "unit": "마리",
+   "grams": 77.8,
+   "source": "khidi_2007_portion",
+   "evidence": "오징어(말린것)(11634) 말린것 1개 77.8 g — 1마리를 1개로 봄(별첨 138쪽)"
+  },
+  {
+   "ingredient": "홍합",
+   "unit": "개",
+   "grams": 9.1,
+   "source": "khidi_2007_portion",
+   "evidence": "홍합(11550) 전체 생것 1개 29.1 g, 가식부 9.1 g(별첨 135쪽)"
+  },
+  {
+   "ingredient": "땅콩",
+   "unit": "알",
+   "grams": 0.81,
+   "source": "khidi_2007_portion",
+   "evidence": "땅콩(볶은것)(5013) 알맹이만 '중' 10알 8.3 g, 가식부 8.1 g → 1알 0.81 g(별첨 83쪽)"
+  },
+  {
+   "ingredient": "팽이버섯",
+   "unit": "팩",
+   "grams": 80.9,
+   "source": "khidi_2007_portion",
+   "evidence": "팽이버섯(7032) 1송이(1봉) 95.8 g, 가식부 80.9 g — 1팩을 1봉으로 봄(별첨 106쪽)"
+  },
+  {
+   "ingredient": "낙지",
+   "unit": "마리",
+   "grams": 46.7,
+   "source": "khidi_2007_portion",
+   "evidence": "낙지(11583) 전체 생것 '중' 1마리 53.7 g × 가식부 비율 184.4/212.0(같은 표 '대1' 행) = 46.7 g [계산](별첨 135~136쪽)"
+  },
+  {
+   "ingredient": "말린표고버섯",
+   "unit": "개",
+   "grams": 7.7,
+   "source": "khidi_2007_portion",
+   "evidence": "표고버섯(말린것)(7034) 말린 것 3개 23.0 g → 1개 7.7 g(별첨 106쪽)"
+  },
+  {
+   "ingredient": "생태",
+   "unit": "마리",
+   "grams": 269.0,
+   "source": "khidi_2007_portion",
+   "evidence": "명태(11171) 생것 1마리 474.8 g, 가식부 269.0 g — 생태 = 얼리지 않은 명태(별첨 128쪽)"
   }
  ],
  "volume_units": [

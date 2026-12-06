@@ -35,6 +35,16 @@ def _codes(result):
     # 숫자로 시작하는 이름 (RCP_SEQ 429·724): 맨 앞 숫자는 분량이 아님
     ("2가지색 미니파프리카 30g", "2가지색 미니파프리카", "30g", [], "measured", "name_amount", 30, "g"),
     ("3배 식초 0.5g", "3배 식초", "0.5g", [], "measured", "name_amount", 0.5, "g"),
+    # 대분수 (농정원 '1과1/2큰술'·'2와1/2컵'): '1'에서 끊지 않는다
+    ("식용유 1과1/2큰술", "식용유", "1과1/2큰술", [], "measured", "name_amount", 1.5, "큰술"),
+    ("물 2와 1/2컵", "물", "2와 1/2컵", [], "measured", "name_amount", 2.5, "컵"),
+    # 한글 수량 (농정원은 이름 칸에 분량을 같이 적음): 단위가 있고 조각 끝일 때만
+    ("멸치 한줌", "멸치", "한줌", [], "measured", "name_amount", 1, "줌"),
+    ("두부 반모", "두부", "반모", [], "measured", "name_amount", 0.5, "모"),
+    ("쪽파 두 뿌리", "쪽파", "두 뿌리", [], "measured", "name_amount", 2, "뿌리"),
+    ("어묵 네모 1장", "어묵 네모", "1장", [], "measured", "name_amount", 1, "장"),
+    ("김 세모", "김 세모", "", [], "none", "none", None, None),
+    ("두부", "두부", "", [], "none", "none", None, None),
 ])
 def test_parse_item_preserves_text(item, name_raw, amount_text, parens, kind, fmt, amount, unit):
     p = parse_item(item)
