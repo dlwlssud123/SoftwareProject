@@ -100,6 +100,10 @@ def test_server_comparison_reports_differences_and_held_recipes():
               {"recipe_id": "12", "computed_nutrition": {"total": total}}]
     s = compare_server([rec, other], server)
     assert (s["both"], s["same"], s["differ"], s["server_only"], s["local_only"]) == (2, 1, ["11"], ["12"], [])
+    # 12/05부터 서버에는 농정원 레시피(공개 ID epis:N)도 있다 — 숫자 정렬로 멈추지 않고 대조에서 뺀다
+    s = compare_server([rec, other], server + [{"recipe_id": "epis:113", "computed_nutrition": {"total": total}},
+                                               {"recipe_id": "epis:2", "computed_nutrition": None}])
+    assert (s["server"], s["both"], s["server_only"], s["other_sources"]) == (3, 2, ["12"], 2)
 
 
 def test_report_is_deterministic_and_lists_fixes():

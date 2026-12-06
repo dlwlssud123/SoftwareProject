@@ -87,7 +87,7 @@ python deploy/make-data-bundle.py
 scp -P 1190 dist/valueflow-public-data.tar.gz kapje90@210.90.113.81:Documents/
 ```
 
-`make-data-bundle.py`는 여섯 원천(레시피·식품 영양·중앙/지자체 복지·무료급식소·제철)의 완전한 수집본, 복지 상세 캐시 두 개, RAG `manifest.json`·`rag_chunk.csv`를 `dist/valueflow-public-data.tar.gz`로 묶는다. 묶기 전에 다음을 확인한다.
+`make-data-bundle.py`는 여섯 원천(레시피·식품 영양·중앙/지자체 복지·무료급식소·제철)의 완전한 수집본, 복지 상세 캐시 두 개, RAG `manifest.json`·`rag_chunk.csv`를 `dist/valueflow-public-data.tar.gz`로 묶는다. RAG 색인이 농정원 레시피까지 넣어 만든 것이면(manifest `data_versions`에 `epis_recipes:`) 같은 농정원 수집본도 검증(`recipes.epis.validate_snapshot`)해 넣고, `seed-data.sh`가 그것을 가져오고 재료를 매핑한 뒤 색인을 적재한다. 묶기 전에 다음을 확인한다.
 
 - 수집본마다 완전성·건수·항목 체크섬이 맞는지
 - RAG가 바로 이 수집본으로 만들어졌는지: manifest `data_versions`가 수집본 파일 해시의 앞 12자리와 같아야 한다

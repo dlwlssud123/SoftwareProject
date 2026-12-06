@@ -112,6 +112,10 @@ if [[ "${1:-}" == "--epis-only" ]]; then
   if [[ -f "$root/data/processed/rag/manifest.json" && -f "$root/data/processed/rag/rag_chunk.csv" ]]; then
     "${epis_run[@]}" python -m app.jobs.load_rag_index --apply \
       || { echo "RAG index: failed (rag_load)"; exit 4; }
+    # --apply exits 0 without switching when the rebound version was active before (rollback);
+    # --verify reports that the active version does not match the published rows.
+    "${epis_run[@]}" python -m app.jobs.load_rag_index --verify \
+      || { echo "RAG index: failed (rag_load_verify)"; exit 4; }
     echo 'RAG index: existing index rebound (new EPIS text is indexed by the next full refresh)'
   else
     echo 'RAG index: not rebuilt (no index files to rebind)'

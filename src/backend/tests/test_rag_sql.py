@@ -261,6 +261,79 @@ def test_published_epis_recipes_are_rag_sources_under_their_public_id(rag_db, tm
     assert all(c.data_version.startswith("epis_recipes:") for c in chunks)
 
 
+def test_seasonal_sources_follow_the_admin_review_like_the_app(rag_db, tmp_path):
+    # The app hides a reviewed seasonal food unless a published review matches its current
+    # content (source_review.visible_expression); the assistant must not cite it either.
+    from test_meal_seasonal_import import import_recipes, seasonal_snapshot
+
+    from app.jobs import import_seasonal
+    from app.models import SeasonalFood, SourceContentReview
+    from app.services.source_review import snapshot as review_snapshot
+    from app.services.source_review import visible_expression
+
+    def view_ids(db):
+        return set(
+            db.scalars(
+                text(
+                    "SELECT source_id FROM rag_source_active WHERE source_type = 'seasonal'"
+                )
+            )
+        )
+
+    def app_ids(db):
+        return set(
+            db.scalars(
+                select(SeasonalFood.source_id).where(
+                    visible_expression("seasonal", SeasonalFood),
+                    SeasonalFood.detail_status == "ok",
+                )
+            )
+        )
+
+    with Session(rag_db, expire_on_commit=False) as db, db.begin():
+        import_recipes(db, tmp_path)
+        import_seasonal.apply_import(
+            db, import_seasonal.prepare_import(seasonal_snapshot(tmp_path))
+        )
+        food = db.scalar(select(SeasonalFood).where(SeasonalFood.name == "시금치"))
+        everything = view_ids(db)
+        assert food.source_id in everything and everything == app_ids(db)
+
+        review = SourceContentReview(
+            seasonal_id=food.id,
+            version=1,
+            status="hidden",
+            snapshot=review_snapshot("seasonal", food),
+        )
+        db.add(review)
+        db.flush()
+        assert view_ids(db) == everything - {food.source_id} == app_ids(db)
+
+        review.status = "published"
+        db.flush()
+        assert view_ids(db) == everything == app_ids(db)
+
+        # the published review no longer applies once the content changes
+        food.terms = [*food.terms, "시금치나물"]
+        db.flush()
+        assert view_ids(db) == everything - {food.source_id} == app_ids(db)
+
+
+def test_view_freezes_the_reviewed_seasonal_snapshot_fields():
+    import importlib.util
+
+    from app.services.source_review import FIELDS
+
+    path = (
+        Path(__file__).parents[1] / "alembic/versions/20261206_01_rag_epis_recipes.py"
+    )
+    spec = importlib.util.spec_from_file_location("rag_view_20261206", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    # Changing the review snapshot fields needs a new rag_source_active migration.
+    assert module.SEASONAL_REVIEW_FIELDS == FIELDS["seasonal"]
+
+
 def test_migration_downgrade_drops_rag_objects_and_upgrade_restores_them(rag_db):
     schema = rag_db.scalar(text("SELECT current_schema()"))
 

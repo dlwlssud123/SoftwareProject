@@ -47,6 +47,11 @@ CACHES = (
 RAG_MANIFEST = "data/processed/rag/manifest.json"
 RAG_CSV = "data/processed/rag/rag_chunk.csv"
 RAG_SOURCES = ("recipes", "seasonal", "welfare_central", "welfare_local")
+# Optional seventh source: EPIS (농정원) Korean recipes. rag.index adds them when the snapshot exists
+# (data_versions 'epis_recipes:<sha12>'); the bundle then carries the same snapshot and
+# seed-data.sh imports it before loading the index, so those chunks match published recipes.
+EPIS = "epis_recipes"
+EPIS_SNAPSHOT = "data/raw/recipes/epis_recipes.json"
 SCRIPTS = ("seed-data.sh", "seed.compose.yaml")
 SECRET_FIELDS = {
     "apikey",
@@ -130,6 +135,25 @@ def snapshot_info(raw: bytes, source: str) -> dict:
     }
 
 
+def epis_info(raw: bytes) -> dict:
+    from agetech_data.recipes.epis import validate_snapshot
+
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+        items, meta = validate_snapshot(data)
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise ValueError(
+            f"{EPIS}: a complete verified snapshot is required ({error})"
+        ) from None
+    reject_credentials(data)
+    return {
+        "path": EPIS_SNAPSHOT,
+        "count": len(items),
+        "fetched_at": meta.get("fetched_at"),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+    }
+
+
 def rag_info(manifest_raw: bytes, csv_raw: bytes, snapshots: dict) -> dict:
     manifest = json.loads(manifest_raw.decode("utf-8"))
     if manifest.get("model_id") != MODEL_ID or manifest.get("dim") != DIM:
@@ -138,7 +162,11 @@ def rag_info(manifest_raw: bytes, csv_raw: bytes, snapshots: dict) -> dict:
         )
     # data_versions = '<source>:<first 12 hex of the raw snapshot file>' the index was built from.
     built_from = set(manifest.get("data_versions") or [])
-    bundled = {f"{s}:{snapshots[s]['sha256'][:12]}" for s in RAG_SOURCES}
+    bundled = {
+        f"{s}:{snapshots[s]['sha256'][:12]}"
+        for s in (*RAG_SOURCES, EPIS)
+        if s in snapshots
+    }
     if built_from != bundled:
         raise ValueError(
             "RAG index was not built from these snapshots; rerun welfare_build, "
@@ -177,6 +205,16 @@ def build_bundle(root: Path, output: Path) -> dict:
         data[name] = raw
     data[RAG_MANIFEST] = (root / RAG_MANIFEST).read_bytes()
     data[RAG_CSV] = (root / RAG_CSV).read_bytes()
+    built_from = json.loads(data[RAG_MANIFEST].decode("utf-8")).get("data_versions") or []
+    if any(str(v).startswith(f"{EPIS}:") for v in built_from):
+        try:
+            raw = (root / EPIS_SNAPSHOT).read_bytes()
+        except FileNotFoundError:
+            raise ValueError(
+                f"The RAG index includes {EPIS} but {EPIS_SNAPSHOT} is missing"
+            ) from None
+        snapshots[EPIS] = epis_info(raw)
+        data[EPIS_SNAPSHOT] = raw
     rag = rag_info(data[RAG_MANIFEST], data[RAG_CSV], snapshots)
     reject_credentials(json.loads(data[RAG_MANIFEST]))
     for secret in secret_values(root):

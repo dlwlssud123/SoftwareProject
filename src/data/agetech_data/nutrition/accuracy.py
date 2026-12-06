@@ -224,19 +224,30 @@ def analyze(records: list[dict], server: list[dict] | None = None) -> dict:
     return out
 
 
+def _recipe_order(rid: str) -> tuple:
+    """식품안전나라 숫자 ID는 숫자 순, 그 밖의 공개 ID(농정원 'epis:N')는 뒤에 출처·숫자 순."""
+    prefix, _, number = rid.rpartition(":")
+    return (prefix, int(number) if number.isdigit() else 0, rid)
+
+
 def compare_server(records: list[dict], server: list[dict]) -> dict:
-    """서버 /api/v1/recipes 항목의 computed_nutrition.total 과 이 계산(반올림 0.1)."""
+    """서버 /api/v1/recipes 항목의 computed_nutrition.total 과 이 계산(반올림 0.1).
+
+    이 계산은 식품안전나라 수집본이라 서버의 농정원 레시피('epis:N')는 대조 범위 밖 — 건수만 따로 센다."""
     local = {r["id"]: r for r in records}
     remote = {str(item["recipe_id"]): item for item in server}
+    other = sorted((rid for rid in remote if ":" in rid), key=_recipe_order)
+    for rid in other:
+        del remote[rid]
     same, differ = [], []
-    for rid in sorted(set(local) & set(remote), key=int):
+    for rid in sorted(set(local) & set(remote), key=_recipe_order):
         total = (remote[rid].get("computed_nutrition") or {}).get("total") or {}
         ok = all(local[rid]["computed"][k] is not None and total.get(k) is not None
                  and abs(local[rid]["computed"][k] - total[k]) <= 0.051 for k, _ in NUTRIENTS)
         (same if ok else differ).append(rid)
     return {"server": len(remote), "local": len(local), "both": len(same) + len(differ), "same": len(same),
-            "differ": differ, "server_only": sorted(set(remote) - set(local), key=int),
-            "local_only": sorted(set(local) - set(remote), key=int)}
+            "differ": differ, "server_only": sorted(set(remote) - set(local), key=_recipe_order),
+            "local_only": sorted(set(local) - set(remote), key=_recipe_order), "other_sources": len(other)}
 
 
 # ---------- 보고서 ----------
@@ -282,7 +293,9 @@ def render(inputs: dict, res: dict, fixes: dict) -> str:
         L += [f"- **서버 값 = 이 계산**: 서버 응답 {s['server']:,}건 중 이 계산과 겹치는 {s['both']:,}건에서 {s['same']:,}건이 "
               "열량·탄수화물·단백질·지방·나트륨 모두 같다(0.05 이내)."
               + (f" 다른 {', '.join(s['differ'])}은 서버 응답 뒤에 고친 계산(6.2)이면 다를 수 있다." if s["differ"] else "")
-              + (f" 서버에만 있는 {', '.join(s['server_only'])}은 이 계산에서 보류(hold)한 레시피(6.1)." if s["server_only"] else "")]
+              + (f" 서버에만 있는 {', '.join(s['server_only'])}은 이 계산에서 보류(hold)한 레시피(6.1)." if s["server_only"] else "")
+              + (f" 서버의 다른 출처 레시피 {s['other_sources']:,}건(농정원 `epis:N`)은 이 대조에서 뺐다 — 원천에 1인분 영양이 "
+                 "없어 대조할 원천 값이 없다." if s.get("other_sources") else "")]
 
     L += ["", "## 2. 'N인분'이 적힌 레시피 — 계산 ÷ N 과 원천 1인분", "",
           f"재료 원문에 'N인분'이 있어 1인분을 알 수 있는 {a['recipes']}건(" +

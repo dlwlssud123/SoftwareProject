@@ -60,6 +60,40 @@ def rag_files(snapshots: dict, rows=2, **overrides):
     return json.dumps(manifest).encode(), out.getvalue().encode()
 
 
+def epis_snapshot() -> bytes:
+    """A complete EPIS three-table snapshot from the data fixture (as agetech_data.refresh writes it)."""
+    from agetech_data.collect.epis_recipes import TABLES, collect_epis_recipes
+
+    fixture = DEPLOY.parent / "tests/data/fixtures/epis_recipe_tables.json"
+    tables = json.loads(fixture.read_text(encoding="utf-8"))
+
+    def fetch(url):
+        service, start, end = url.rsplit("/", 3)[-3:]
+        rows = tables[next(n for n, v in TABLES.items() if v == service)]
+        body = {"result": {"code": "INFO-000"}, "totalCnt": len(rows)}
+        body["row"] = rows[int(start) - 1 : int(end)]
+        return 200, json.dumps({service: body})
+
+    data = collect_epis_recipes(
+        "unit-test-only", fetch=fetch, sleep=lambda _: None, log=lambda _: None
+    )
+    return json.dumps(data, ensure_ascii=False).encode()
+
+
+def with_epis(root: Path, raws: dict) -> bytes:
+    """Rebuild the fixture index as rag.index does when the EPIS snapshot exists."""
+    epis = epis_snapshot()
+    (root / data_bundle.EPIS_SNAPSHOT).write_bytes(epis)
+    versions = [
+        f"{s}:{hashlib.sha256(raws[s]).hexdigest()[:12]}"
+        for s in data_bundle.RAG_SOURCES
+    ] + [f"{data_bundle.EPIS}:{hashlib.sha256(epis).hexdigest()[:12]}"]
+    manifest, rows = rag_files(raws, data_versions=sorted(versions))
+    (root / data_bundle.RAG_MANIFEST).write_bytes(manifest)
+    (root / data_bundle.RAG_CSV).write_bytes(rows)
+    return epis
+
+
 def make_root(root: Path, **rag_overrides) -> dict:
     raws = {s: snapshot(s) for s in data_bundle.SNAPSHOTS}
     for source, (name, _) in data_bundle.SNAPSHOTS.items():
@@ -163,6 +197,35 @@ class DataBundleTest(unittest.TestCase):
             self.assertEqual(output.read_bytes(), original)
 
 
+    def test_epis_snapshot_is_bundled_only_with_an_index_built_from_it(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            raws = make_root(root)
+            output = root / "bundle.tar.gz"
+            # an EPIS snapshot on disk alone is not packaged (the index does not use it)
+            (root / data_bundle.EPIS_SNAPSHOT).write_bytes(epis_snapshot())
+            self.assertNotIn(
+                data_bundle.EPIS, data_bundle.build_bundle(root, output)["snapshots"]
+            )
+            epis = with_epis(root, raws)
+            manifest = data_bundle.build_bundle(root, output)
+            self.assertEqual(manifest["snapshots"][data_bundle.EPIS]["count"], 2)
+            with tarfile.open(output) as archive:
+                packed = archive.extractfile(data_bundle.EPIS_SNAPSHOT).read()
+                listed = archive.extractfile("files.sha256").read().decode()
+            self.assertEqual(packed, epis)
+            self.assertIn(data_bundle.EPIS_SNAPSHOT, listed)
+
+            damaged = json.loads(epis)
+            damaged["items"][0]["steps"].clear()
+            (root / data_bundle.EPIS_SNAPSHOT).write_bytes(json.dumps(damaged).encode())
+            with self.assertRaises(ValueError):
+                data_bundle.build_bundle(root, output)
+            (root / data_bundle.EPIS_SNAPSHOT).unlink()
+            with self.assertRaises(ValueError):
+                data_bundle.build_bundle(root, output)
+
+
 STUB_DOCKER = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$DOCKER_LOG"
 case "$*" in
@@ -259,6 +322,43 @@ class SeedDataScriptTest(unittest.TestCase):
             # A damaged bundle stops before touching the server.
             (bundle / data_bundle.RAG_CSV).write_bytes(b"damaged")
             self.assertNotEqual(self.run_seed(base, bundle, deploy).returncode, 0)
+
+    def test_bundled_epis_recipes_are_imported_before_the_index_is_loaded(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            source = base / "source"
+            source.mkdir()
+            with_epis(source, make_root(source))
+            data_bundle.build_bundle(source, base / "bundle.tar.gz")
+            bundle, deploy = base / "bundle", base / "deploy"
+            with tarfile.open(base / "bundle.tar.gz") as archive:
+                archive.extractall(bundle, filter="data")
+            deploy.mkdir()
+            (deploy / ".env").write_text("POSTGRES_PASSWORD=x\n")
+            (deploy / "compose.yaml").write_text("services: {}\n")
+            (base / "bin").mkdir()
+            (base / "bin/docker").write_text(STUB_DOCKER)
+            (base / "bin/docker").chmod(0o755)
+            result = self.run_seed(base, bundle, deploy)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((deploy / data_bundle.EPIS_SNAPSHOT).is_file())
+            runs = [
+                line.split(" api ", 1)[1]
+                for line in (base / "docker.log").read_text().splitlines()
+                if " run --rm " in line
+            ]
+            self.assertEqual(
+                runs,
+                [
+                    "alembic upgrade head",
+                    "python -m app.jobs.daily_refresh --skip-refresh --verify",
+                    "python -m app.jobs.import_epis_recipes --apply",
+                    "python -m app.jobs.import_epis_recipes --verify",
+                    "python -m app.jobs.map_recipe_foods --apply",
+                    "python -m app.jobs.load_rag_index --apply",
+                    "python -m app.jobs.load_rag_index --verify",
+                ],
+            )
 
 
 if __name__ == "__main__":
