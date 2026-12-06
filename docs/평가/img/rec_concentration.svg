@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="226" viewBox="0 0 760 226" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
-<rect width="760" height="226" fill="#ffffff"/>
-<text x="24.0" y="30.0" font-size="16" fill="#191919" text-anchor="start" font-weight="700">식단 추천 210개가 몇 개 레시피에 몰렸나 — 동점 순서를 고친 PR #100 전후</text>
-<text x="24.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">같은 요청 42번(이용자 조건 시나리오 9개 × 끼니 4 + 같은 끼니 이어 요청) · 게시 레시피 1,145개</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="262" viewBox="0 0 760 262" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+<rect width="760" height="262" fill="#ffffff"/>
+<text x="24.0" y="30.0" font-size="16" fill="#191919" text-anchor="start" font-weight="700">식단 추천 210개가 몇 개 레시피에 몰렸나 — 추천 규칙이 바뀔 때마다 같은 요청으로</text>
+<text x="24.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">같은 요청 42번(이용자 조건 시나리오 9개 × 끼니 4 + 같은 끼니 이어 요청) · 게시 레시피 12/03 1,145개 · 12/04 1,145개 · 12/06 1,530개</text>
 <rect x="24" y="69" width="10" height="10" rx="2" fill="#0f4a96"/>
 <text x="39.0" y="78.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400">가장 많이 나온 5개</text>
 <rect x="189" y="69" width="10" height="10" rx="2" fill="#257de0"/>
@@ -24,6 +24,14 @@
 <path d="M325.1,132.0 L616.0,132.0 Q620.0,132.0 620.0,136.0 L620.0,150.0 Q620.0,154.0 616.0,154.0 L325.1,154.0 Z" fill="#84b9f3"/>
 <text x="472.6" y="147.0" font-size="12" fill="#191919" text-anchor="middle" font-weight="700">144</text>
 <text x="630.0" y="147.0" font-size="12" fill="#191919" text-anchor="start" font-weight="700">서로 다른 103개</text>
-<text x="24.0" y="182.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">가장 많이 나온 레시피 — 12/03 견과류들깨해장탕 32회 · 12/04 견과류들깨해장탕 11회</text>
-<text x="24.0" y="200.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">막대 안 숫자는 추천 횟수(합 = 추천 수). 오른쪽은 추천에 한 번이라도 나온 레시피 수.</text>
+<text x="180.0" y="183.0" font-size="12" fill="#191919" text-anchor="end" font-weight="400">12/06 · meal-rules-9</text>
+<path d="M190.0,168.0 H284.2 V190.0 H190.0 Z" fill="#0f4a96"/>
+<text x="237.1" y="183.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">47</text>
+<path d="M286.2,168.0 H329.3 V190.0 H286.2 Z" fill="#257de0"/>
+<text x="307.8" y="183.0" font-size="12" fill="#191919" text-anchor="middle" font-weight="700">22</text>
+<path d="M331.3,168.0 L616.0,168.0 Q620.0,168.0 620.0,172.0 L620.0,186.0 Q620.0,190.0 616.0,190.0 L331.3,190.0 Z" fill="#84b9f3"/>
+<text x="475.6" y="183.0" font-size="12" fill="#191919" text-anchor="middle" font-weight="700">141</text>
+<text x="630.0" y="183.0" font-size="12" fill="#191919" text-anchor="start" font-weight="700">서로 다른 101개</text>
+<text x="24.0" y="218.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">가장 많이 나온 레시피 — 12/03 견과류들깨해장탕 32회 · 12/04 견과류들깨해장탕 11회 · 12/06 해조비빔국수 15회</text>
+<text x="24.0" y="236.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">막대 안 숫자는 추천 횟수(합 = 추천 수). 오른쪽은 추천에 한 번이라도 나온 레시피 수.</text>
 </svg>

@@ -88,6 +88,27 @@ def test_health_reason_is_checked_against_pool_median():
     assert ch["reason_bad"] == ["짠국: 나트륨 적은 편 — 1200.0 ≥ 중앙 1000.0"]
 
 
+def test_health_reason_is_checked_for_new_rules_too():
+    # meal-rules-9 compared a snack with the other desserts only: a 59.8%-carb bread
+    # carried '탄수화물 비율이 낮은 편' (server 12/06). Users read it against all recipes.
+    cake = _item(
+        _recipe("1", "감말랭이 찰빵", category="후식", carb=59.8),
+        ["재료로 계산했을 때 열량 중 탄수화물 비율이 낮은 편이에요."],
+    )
+    for version in ("meal-rules-9", "meal-rules-10"):
+        run = dict(
+            _run(
+                [cake], meal_time="snack", request={"health_conditions": ["diabetes"]}
+            ),
+            rules_version=version,
+        )
+        ch = re_.check_run(run, POOL)
+        assert ch["reason_checks"] == {("탄수화물 비율 낮은 편", False): 1}
+        assert ch["reason_bad"] == [
+            "감말랭이 찰빵: 탄수화물 비율 낮은 편 — 59.8 ≥ 중앙 50.0"
+        ]
+
+
 def test_other_reasons_are_checked_against_the_recipe():
     ok = _item(
         _recipe("1", "두부밥", ingredients=("두부", "쌀"), steps=3),
@@ -222,7 +243,11 @@ def test_mixed_source_catalog_renders_new_rules_without_legacy_id_statistics():
         "runs": [dict(_run(items), rules_version="meal-rules-9")],
     }
     analysis = re_.analyze(results)
-    assert analysis["reason_counts"] == {("재료·단계 수", True): 1}
+    # 건강 이유는 새 규칙에서도 게시 레시피 전체 중앙값(여기선 500)과 맞춘다 — 500은 '적은 편'이 아니다.
+    assert analysis["reason_counts"] == {
+        ("재료·단계 수", True): 1,
+        ("나트륨 적은 편", False): 1,
+    }
     text = re_.render(results, analysis, results_rel="r.json")
     assert "추천된 레시피 번호" not in text
     assert "서로 다른 레시피 | 2개 / 추천 2개" in text

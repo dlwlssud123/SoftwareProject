@@ -24,11 +24,14 @@ from app.services.recipe_suitability import (
     suitable_for_meal,
 )
 
-RULES_VERSION = "meal-rules-9"
+RULES_VERSION = "meal-rules-10"
 # Compare the portion-free values of the ingredient-based nutrition
 # (food_nutrition_contract.md 3.2). The public per-serving figures have no
 # serving basis and the ingredient lists feed different numbers of people, so
 # comparing amounts would mostly compare portion sizes.
+# The line is the median of every published recipe, not of the meal's candidates:
+# snack candidates are desserts, and "lower than the other desserts" let a 60%-carb
+# cake carry "탄수화물 비율이 낮은 편" for a diabetic user (meal-rules-8/9).
 HEALTH_METRICS = {
     "hypertension": (
         "sodium_mg_per_1000kcal",
@@ -152,6 +155,24 @@ def _density(record: RecipeRecord, field: str) -> float | None:
     return None if computed is None else getattr(computed.density, field)
 
 
+def _health_lines(
+    baseline: Iterable[RecipeRecord], conditions: Iterable[str]
+) -> dict[str, float]:
+    """Condition → median over the baseline; skipped when fewer than two values."""
+    baseline = list(baseline)
+    lines = {}
+    for condition in dict.fromkeys(conditions):
+        field, _ = HEALTH_METRICS[condition]
+        values = [
+            value
+            for record in baseline
+            if (value := _density(record, field)) is not None
+        ]
+        if len(set(values)) >= 2:
+            lines[condition] = median(values)
+    return lines
+
+
 def recommend(
     records: Iterable[RecipeRecord],
     payload: RecipeRecommendationRequest,
@@ -164,7 +185,14 @@ def recommend(
     *,
     variation_seed: str = "",
     other_meal_featured: Iterable[tuple[str, str]] = (),
+    health_baseline: Iterable[RecipeRecord] | None = None,
 ) -> list[Candidate]:
+    """health_baseline: every published recipe (default: the records given)."""
+    records = list(records)
+    health_lines = _health_lines(
+        records if health_baseline is None else health_baseline,
+        payload.health_conditions,
+    )
     excluded_names = (*payload.exclude_ingredients, *preferences.excluded_ingredients)
     exclusions = {
         key
@@ -274,18 +302,11 @@ def recommend(
             )
         )
 
-    for condition in dict.fromkeys(payload.health_conditions):
+    for condition, middle in health_lines.items():
         field, reason = HEALTH_METRICS[condition]
-        known = [
-            (entry, value)
-            for entry in pool
-            if (value := _density(entry.record, field)) is not None
-        ]
-        if len({value for _, value in known}) < 2:
-            continue
-        middle = median(value for _, value in known)
-        for entry, value in known:
-            if value < middle:
+        for entry in pool:
+            value = _density(entry.record, field)
+            if value is not None and value < middle:
                 entry.score += 2
                 entry.reasons.append(reason)
 
