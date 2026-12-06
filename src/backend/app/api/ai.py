@@ -18,11 +18,13 @@ from app.api.recipes import active_recipes
 from app.core.auth import CurrentAuth, DbSession, unauthenticated
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.recipe_sources import LEGACY_RECIPE_PROVIDER, public_recipe_id
 from app.models import (
     AIUsageBucket,
     AuthSession,
     Food,
     FoodRevision,
+    Profile,
     Recipe,
     RecipeRevision,
     User,
@@ -41,10 +43,12 @@ from app.schemas.ai import (
     ServingSuggestion,
 )
 from app.schemas.common import ErrorResponse, SuccessResponse, build_meta
+from app.schemas.profile import Preferences
 from app.schemas.welfare_chat import WelfareChatRequest, WelfareChatResult
 from app.services import food_rag, nvidia_ai, rag_embedding, welfare_rag
 from app.services.food_nutrition import active_foods
 from app.services.food_portions import validate_ingredient_portion
+from app.services.meal_recommendations import profile_allergens
 
 router = APIRouter(
     prefix="/ai",
@@ -128,13 +132,27 @@ def _request_slot(*, check_provider=True):
         _slots.release()
 
 
+def _avoided_allergens(db, auth) -> set[str]:
+    """Allergens the user's profile avoids (selected, or named as an excluded ingredient)."""
+    try:
+        profile = db.get(Profile, auth.user.id)
+    except SQLAlchemyError:
+        db.rollback()
+        raise nvidia_ai.unavailable() from None
+    if profile is None:
+        return set()
+    return profile_allergens(Preferences.model_validate(profile.preferences))
+
+
 @router.post("/chat", response_model=SuccessResponse[ChatResult])
 def chat(request: Request, payload: ChatRequest, db: DbSession, auth: CurrentAuth):
     with _request_slot():
         _budget(db, auth)
         # Cooking questions that strongly match published recipes / seasonal foods are answered
         # from them with sources; anything else (or retrieval off) gets the plain answer as before.
-        result = food_rag.answer(db, payload.message)
+        # Like the meal plan, a recipe or seasonal food that may contain one of the user's
+        # allergens (or was not fully checked) is never offered as a source.
+        result = food_rag.answer(db, payload.message, _avoided_allergens(db, auth))
         if result is None:
             answer = nvidia_ai.chat(payload.message)
             result = ChatResult(answer=answer.answer, model=get_settings().nvidia_model)
@@ -354,7 +372,13 @@ def _reference_recipe(db, name):
     row = db.execute(
         active_recipes()
         .where(RecipeRevision.name.icontains(name, autoescape=True))
-        .order_by((RecipeRevision.name == name).desc(), Recipe.source_id)
+        .order_by(
+            (RecipeRevision.name == name).desc(),
+            # COOKRCP01 first as before EPIS recipes were published, then a stable order
+            (Recipe.provider == LEGACY_RECIPE_PROVIDER).desc(),
+            Recipe.provider,
+            Recipe.source_id,
+        )
         .limit(1)
     ).first()
     if row is None:
@@ -364,7 +388,9 @@ def _reference_recipe(db, name):
     if not isinstance(text, str) or not text.strip():
         return None, None
     ref = RecipeReference(
-        recipe_id=recipe.source_id, revision_id=revision.id, name=revision.name
+        recipe_id=public_recipe_id(recipe.provider, recipe.source_id),
+        revision_id=revision.id,
+        name=revision.name,
     )
     return ref, {"name": ref.name, "ingredients_text": text[:2000]}
 

@@ -57,6 +57,24 @@ ALLERGEN_WORDS = {_key(name): name for name in get_args(Allergen)} | {
 }
 
 
+def named_allergens(names: Iterable[str]) -> set[str]:
+    """Allergen categories named by free-text exclusions ('땅콩', '계란' → 알류).
+
+    Callers treat them like a selected allergy (app.api.recipes.matches_allergies): a recipe
+    whose check is incomplete or could contain it is left out too, not only detected ones.
+    """
+    return {
+        ALLERGEN_WORDS[key] for name in names if (key := _key(name)) in ALLERGEN_WORDS
+    }
+
+
+def profile_allergens(preferences: Preferences) -> set[str]:
+    """Every allergen a user's profile avoids: selected allergies and allergen-named exclusions."""
+    return set(preferences.exclude_allergens) | named_allergens(
+        preferences.excluded_ingredients
+    )
+
+
 def _tie_break(seed: str | None, recipe_id: str) -> tuple:
     # Equal scores used to fall back to the lowest recipe number, so every user got
     # the same few low-numbered recipes. A per user/day/meal seed keeps one user's
@@ -154,11 +172,7 @@ def recommend(
         for key in {_key(name), *_ingredient_keys(name)}
         if key
     }
-    excluded_allergens = {
-        ALLERGEN_WORDS[key]
-        for name in excluded_names
-        if (key := _key(name)) in ALLERGEN_WORDS
-    }
+    excluded_allergens = named_allergens(excluded_names)
     preferred = tuple(
         dict.fromkeys(
             _preference_key(name)

@@ -77,7 +77,7 @@ jobs:
       - name: Test deployment helpers
         run: uv run --project src/backend --locked pytest -q deploy/test_*.py
       - name: Test data package
-        # Root project without the embed extra (torch): tests that need numpy skip themselves.
+        # Root project without the embed extra (torch); numpy (dev group) runs the RAG index tests.
         run: uv run --locked pytest -q tests
       - name: Build runtime image
         run: docker build --file src/backend/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag valueflow-backend:ci .

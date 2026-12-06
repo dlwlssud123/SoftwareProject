@@ -344,6 +344,33 @@ def test_food_questions_return_cited_sources_without_the_plain_call(ai_db, monke
     assert db.scalar(select(func.count()).select_from(AIUsageBucket)) == 2
 
 
+def test_chat_sources_follow_the_profile_allergies(ai_db, monkeypatch):
+    client, _ = ai_db
+    _, headers = guest(client)
+    monkeypatch.setattr(
+        nvidia_ai, "chat", Mock(return_value=ChatAnswer(answer="일반 안내"))
+    )
+    search = Mock(return_value=None)
+    monkeypatch.setattr(food_rag, "answer", search)
+    read(client.post(BASE + "/chat", json=chat_payload(), headers=headers))
+    assert search.call_args.args[2] == set()  # no profile yet: no allergy filter
+    saved = client.patch(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "consent": True,
+            "preferences": {
+                "exclude_allergens": ["우유"],
+                # an exclusion that names an allergen counts as one ('계란' → 알류)
+                "excluded_ingredients": ["계란", "오이"],
+            },
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    read(client.post(BASE + "/chat", json=chat_payload(), headers=headers))
+    assert search.call_args.args[2] == {"우유", "알류"}
+
+
 def test_disabled_ai_returns_actionable_error_without_provider_call(ai_db, monkeypatch):
     client, db = ai_db
     _, headers = guest(client)
