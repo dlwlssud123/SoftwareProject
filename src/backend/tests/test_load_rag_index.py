@@ -418,3 +418,11 @@ def test_food_retrieval_adds_the_next_chunk_of_the_best_source(
     assert hits[0].chunk["content"] == "[레시피] 1\n만드는 법\n재료"
     assert hits[0].chunk["next_chunk_id"] == "recipe:1:all:1"
     assert "next_chunk_id" not in hits[1].chunk
+    # A user's allergies keep recipes that may contain them out of the sources
+    # (every chunk here lists soy).
+    question = [0.6, 0.8] + [0.0] * 1022
+    safe = food_rag.retrieve(db, question, {"새우"})
+    db.commit()
+    assert [h.chunk["source_id"] for h in safe] == ["1", "2"]
+    assert food_rag.retrieve(db, question, {"대두"}) == []
+    db.commit()

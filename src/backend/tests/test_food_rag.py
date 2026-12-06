@@ -31,9 +31,14 @@ def hit(rank, similarity, source_type="recipe", source_id="28", title="고등어
 
 @pytest.fixture
 def food(monkeypatch):
-    state = {"hits": [hit(1, 0.62)], "answer": None}
+    state = {"hits": [hit(1, 0.62)], "answer": None, "allergies": []}
+
+    def retrieve(db, vector, allergies=()):
+        state["allergies"].append(set(allergies))
+        return state["hits"]
+
     monkeypatch.setattr(rag_embedding, "embed_query", lambda message: [0.0] * 1024)
-    monkeypatch.setattr(food_rag, "retrieve", lambda db, vector: state["hits"])
+    monkeypatch.setattr(food_rag, "retrieve", retrieve)
     call = Mock(side_effect=lambda message, context: state["answer"])
     monkeypatch.setattr(nvidia_ai, "food_chat", call)
     state["call"] = call
@@ -248,3 +253,22 @@ def test_no_food_match_skips_the_next_chunk_query():
 )
 def test_next_chunk_drops_only_a_repeated_heading(content, extra, expected):
     assert food_rag.with_next_chunk(content, extra) == expected
+
+
+def test_user_allergies_limit_both_searches(food):
+    # The re-check after the model call must search the same allergy-safe sources,
+    # otherwise an unchanged answer would look like a changed source.
+    food["answer"] = WelfareGroundedAnswer(answer="고등어된장구이 [1].", citations=[1])
+    assert food_rag.answer(Mock(), "고등어 요리", {"대두", "밀"}).sources
+    assert food["allergies"] == [{"대두", "밀"}, {"대두", "밀"}]
+
+
+def test_retrieval_sends_allergies_to_the_search():
+    db, calls = database([])
+    food_rag.retrieve(db, [0.0] * 1024, {"새우", "대두"})
+    (params,) = [p for sql, p in calls if p and "allergies" in p]
+    assert params["allergies"] == ["대두", "새우"]
+    db, calls = database([])
+    food_rag.retrieve(db, [0.0] * 1024)
+    (params,) = [p for sql, p in calls if p and "allergies" in p]
+    assert params["allergies"] == []  # no allergies: no filter, as before

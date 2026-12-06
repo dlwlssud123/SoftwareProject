@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from test_auth import guest
 from test_public_data_import import corrections, snapshot
 
+from app.api.ai import _reference_recipe
 from app.core.database import get_db
 from app.core.recipe_sources import EPIS_RECIPE_PROVIDER, LEGACY_RECIPE_PROVIDER
 from app.jobs.import_epis_recipes import prepare_import
@@ -116,6 +117,11 @@ def test_import_and_all_user_paths_keep_overlapping_provider_ids_distinct(
         assert new["nutrition"]["energy_kcal"] is None
         assert client.get("/api/v1/recipes/epis:2").status_code == 404
         assert client.get("/api/v1/recipes/epis:x").status_code == 422
+        # the AI ingredient estimate names its reference recipe by the public ID too
+        reference, context = _reference_recipe(db, "검증닭고기덮밥")
+        assert reference.recipe_id == "epis:1"
+        assert context["name"] == "검증닭고기덮밥"
+        assert _reference_recipe(db, "쌀죽")[0].recipe_id == "1"
         _, auth = guest(client)
         for rid in ("1", "epis:1"):
             assert (

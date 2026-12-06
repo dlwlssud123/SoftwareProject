@@ -32,7 +32,11 @@ from app.schemas.catalog import (
     RecipeRecord,
 )
 from app.schemas.profile import Preferences
-from app.services.meal_recommendations import recommend
+from app.services.meal_recommendations import (
+    named_allergens,
+    profile_allergens,
+    recommend,
+)
 
 PATH = "/api/v1/meal/recommendations"
 
@@ -476,6 +480,71 @@ def test_recommendations_use_own_profile_and_confirmed_history(
             "data"
         ]["items"][0]["item"]["recipe_id"]
         assert len({first_id, next_id, third_id}) == 3
+
+
+def test_named_allergen_exclusions_count_as_allergies():
+    # spaces are ignored ('돼지 고기'); words that name no allergen ('오이') are not one
+    assert named_allergens(["땅콩", "계란", "소 고기", "오이", "돼지 고기"]) == {
+        "땅콩",
+        "알류",
+        "쇠고기",
+        "돼지고기",
+    }
+    preferences = Preferences(
+        exclude_allergens=["우유"], excluded_ingredients=["달걀", "당근"]
+    )
+    assert profile_allergens(preferences) == {"우유", "알류"}
+
+
+def test_excluded_allergen_word_also_drops_recipes_that_may_contain_it(
+    pg_connection, client, tmp_path
+):
+    # '크림' may be dairy (needs_check: 우유): a user who wrote 우유 as an excluded
+    # ingredient must not get it, just like a user who selected the 우유 allergy.
+    rows = [
+        ("1", "쌀죽", "쌀 100g, 물 200ml"),
+        ("2", "크림리소토", "쌀 100g, 크림 50g"),
+        ("3", "우유죽", "쌀 100g, 우유 100ml"),
+    ]
+    path = snapshot(
+        tmp_path,
+        rows=[
+            {
+                "RCP_SEQ": source_id,
+                "RCP_NM": name,
+                "RCP_PARTS_DTLS": ingredients,
+                "RCP_PAT2": "밥",
+                "MANUAL01": "1. 재료를 익힌다.",
+            }
+            for source_id, name, ingredients in rows
+        ],
+    )
+    with Session(pg_connection, expire_on_commit=False) as db:
+        client.app.dependency_overrides[get_db] = lambda: db
+        apply_import(
+            db, prepare_import("recipes", path, corrections_path=corrections(tmp_path))
+        )
+        _, headers = guest(client)
+
+        def names(**body):
+            response = client.post(
+                PATH, headers=headers, json={"meal_time": "lunch", "limit": 5, **body}
+            )
+            assert response.status_code == 200, response.text
+            return sorted(
+                item["item"]["name"] for item in response.json()["data"]["items"]
+            )
+
+        assert names() == ["쌀죽", "우유죽", "크림리소토"]
+        assert names(exclude_ingredients=["우유"]) == ["쌀죽"]
+        assert names(exclude_allergens=["우유"]) == ["쌀죽"]
+        response = client.patch(
+            "/api/v1/profile",
+            headers=headers,
+            json={"consent": True, "preferences": {"excluded_ingredients": ["우유"]}},
+        )
+        assert response.status_code == 200
+        assert names() == ["쌀죽"]
 
 
 def test_daily_rotation_uses_only_own_same_day_other_meals(

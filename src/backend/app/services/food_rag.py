@@ -17,6 +17,7 @@ next chunk still covers a question that spans two of them.
 import json
 import logging
 import re
+from collections.abc import Iterable
 
 from agetech_data.rag.embedder import MODEL_ID
 from agetech_data.rag.search import FOOD_TYPES, Hit, evidence_status, format_context
@@ -62,9 +63,11 @@ def with_next_chunk(content: str, extra: str) -> str:
     return content + "\n" + extra
 
 
-def retrieve(db, vector) -> list[Hit]:
+def retrieve(db, vector, allergies: Iterable[str] = ()) -> list[Hit]:
     """Top published food chunks (one per recipe / seasonal food) for the question vector.
 
+    With allergies, only chunks whose allergen check is complete and lists none of them are
+    searched (docs/data/sql/rag_search.sql, the same rule as the recipe list's filter).
     The first source also carries its next-closest chunk under the same number.
     """
     try:
@@ -89,7 +92,7 @@ def retrieve(db, vector) -> list[Hit]:
                     "source_types": list(FOOD_TYPES),
                     "ctpv": None,
                     "sgg": None,
-                    "allergies": [],
+                    "allergies": sorted(set(allergies)),
                 },
             )
             .mappings()
@@ -131,13 +134,18 @@ def retrieve(db, vector) -> list[Hit]:
     return hits
 
 
-def answer(db, message) -> ChatResult | None:
-    """A grounded answer, or None when the plain assistant should answer instead."""
+def answer(db, message, allergies: Iterable[str] = ()) -> ChatResult | None:
+    """A grounded answer, or None when the plain assistant should answer instead.
+
+    allergies: the user's avoided allergens — recipes and seasonal foods that may contain
+    one (or were not fully checked) are never given to the model as sources.
+    """
+    allergies = frozenset(allergies)
     try:
         vector = rag_embedding.embed_query(message)
     except AppError:
         return None  # retrieval is off or the embedding worker is down
-    hits = retrieve(db, vector)
+    hits = retrieve(db, vector, allergies)
     if evidence_status(hits) != "ok":
         return None
     context = format_context(hits)
@@ -147,7 +155,7 @@ def answer(db, message) -> ChatResult | None:
     generated = nvidia_ai.food_chat(
         message, context
     )  # provider errors surface as before
-    current = retrieve(db, vector)
+    current = retrieve(db, vector, allergies)
     if [(h.rank, h.chunk) for h in current] != signature:
         # Never reuse a model answer after a source was hidden, revised or re-indexed.
         raise rag_embedding.unavailable("RAG_SOURCES_CHANGED")

@@ -16,6 +16,8 @@ embed = [
 
 [dependency-groups]
 dev = [
+    # RAG 색인 시험(tests/data/test_rag_index.py)이 CI에서도 돈다. torch(embed)는 없이 numpy만.
+    "numpy>=2.0",
     "pytest>=8.0",
 ]
 

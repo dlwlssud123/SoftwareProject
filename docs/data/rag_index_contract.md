@@ -123,7 +123,7 @@ food = searcher.search("콩나물 넣고 하는 요리", source_types=FOOD_TYPES
 # 원본 표 대조(SQL의 rag_source_active와 같음): search(..., active_sources={(source_type, source_id): 레코드 해시})
 ```
 
-SQL은 **`sql/rag_search.sql`** — 같은 조건(**활성 판본만, 게시 중인 원본만(`rag_source_active` JOIN), 질문과 같은 모델만**, 같은 원본은 가장 가까운 청크 하나만, 주제 묶음 `:source_types`, 지역, 종료일, 알레르기). AI 도우미 요리 답(백엔드 `food_rag`)은 1위 원본만 같은 보이기 조건으로 다음으로 가까운 청크 하나를 같은 번호에 덧붙인다(12/04 — 시금치 보관 질문에 '먹는 법' 청크만 가서 보관법이 빠졌음). 매개변수는 `CAST(:q AS vector)`처럼 형을 적어 두어 SQLAlchemy `text()`·psycopg에서 그대로 실행된다. 백엔드 시험(`tests/test_load_rag_index.py`)이 이 파일의 SELECT를 마이그레이션한 표에 그대로 돌려 순서·알레르기·묶음·모델 조건을 확인한다.
+SQL은 **`sql/rag_search.sql`** — 같은 조건(**활성 판본만, 게시 중인 원본만(`rag_source_active` JOIN), 질문과 같은 모델만**, 같은 원본은 가장 가까운 청크 하나만, 주제 묶음 `:source_types`, 지역, 종료일, 알레르기). AI 도우미 요리 답(백엔드 `food_rag`)은 1위 원본만 같은 보이기 조건으로 다음으로 가까운 청크 하나를 같은 번호에 덧붙인다(12/04 — 시금치 보관 질문에 '먹는 법' 청크만 가서 보관법이 빠졌음). 12/06부터 요리 답은 사용자 프로필의 알레르기(선택한 알레르기 + 알레르기 이름을 적은 제외 재료, 예: '계란' → 알류)를 `:allergies`로 넘긴다 — 식단 추천과 같이 그 알레르기가 들었을 수 있거나 판정이 끝나지 않은 레시피·제철 식재료는 근거로 주지 않는다(코드 리뷰 C-2). 매개변수는 `CAST(:q AS vector)`처럼 형을 적어 두어 SQLAlchemy `text()`·psycopg에서 그대로 실행된다. 백엔드 시험(`tests/test_load_rag_index.py`)이 이 파일의 SELECT를 마이그레이션한 표에 그대로 돌려 순서·알레르기·묶음·모델 조건을 확인한다.
 
 **검색 묶음 — 질문 주제를 먼저 정한다(11/13 결정).** AI 도우미는 질문을 복지 / 음식 / 그 외로 나누고, 복지는 `WELFARE_TYPES`(`{welfare_central,welfare_local}`), 음식(레시피·식재료·제철)은 `FOOD_TYPES`(`{recipe,seasonal}`)만 검색한다. 그 외(날씨·휴대폰 사용법 등)는 검색하지 않고 "확인되지 않는다 + 문의처"로 답한다.
   - 근거(`rag_search_report.md` 1·3절): 종류 없이 한꺼번에 찾으면 '겨울 난방비'(W12) 같은 복지 질문에서 '겨울'이 든 제철 식재료 글이 상위 5개를 다 차지해 정답이 빠진다(복지 Hit@5 94%). 주제 묶음이면 복지 Hit@5 100%·제철 질문 6개 모두 1위로, 제철을 넣기 전 결과와 같다.
