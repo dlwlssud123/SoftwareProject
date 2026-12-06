@@ -84,11 +84,69 @@ class RefreshScriptTest(unittest.TestCase):
                 for i, line in enumerate(log)
                 if "import_epis_recipes --verify" in line
             )
+            map_step = next(
+                i for i, line in enumerate(log) if "map_recipe_foods --apply" in line
+            )
+            map_verify_step = next(
+                i for i, line in enumerate(log) if "map_recipe_foods --verify" in line
+            )
             self.assertLess(backup_step, collect_step)
             self.assertLess(collect_step, apply_step)
             self.assertLess(apply_step, verify_step)
+            # new EPIS revisions get their ingredient nutrition before the job ends
+            self.assertLess(verify_step, map_step)
+            self.assertLess(map_step, map_verify_step)
+            self.assertIn("Recipe food mapping: applied and verified", result.stdout)
             self.assertFalse(self.lines(base, "daily_refresh"))
-            self.assertFalse(self.lines(base, "rag_index"))
+            self.assertFalse(self.lines(base, "agetech_data.rag.index"))
+            # no index files in this deployment: nothing to rebind
+            self.assertFalse(self.lines(base, "load_rag_index"))
+            self.assertIn("RAG index: not rebuilt (no index files to rebind)", result.stdout)
+
+    def test_epis_only_rebinds_the_existing_index_without_embedding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base, root = self.deployment(temporary)
+            rag = root / "data/processed/rag"
+            rag.mkdir(parents=True)
+            (rag / "manifest.json").write_text("{}")
+            (rag / "rag_chunk.csv").write_text("")
+            result = self.run_refresh(
+                base, root, "--epis-only", STUB_DB_OWNER=str(root), EMBED_RUNNING="1"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            log = (base / "docker.log").read_text().splitlines()
+            map_verify_step = next(
+                i for i, line in enumerate(log) if "map_recipe_foods --verify" in line
+            )
+            [load] = [i for i, line in enumerate(log) if "load_rag_index --apply" in line]
+            [check] = [
+                i for i, line in enumerate(log) if "load_rag_index --verify" in line
+            ]
+            self.assertLess(map_verify_step, load)
+            self.assertLess(load, check)
+            self.assertFalse(self.lines(base, "agetech_data.rag.index"))
+            self.assertIn("RAG index: existing index rebound", result.stdout)
+
+            failed = self.run_refresh(
+                base,
+                root,
+                "--epis-only",
+                STUB_DB_OWNER=str(root),
+                FAIL_ON="load_rag_index",
+            )
+            self.assertEqual(failed.returncode, 4)
+            self.assertIn("RAG index: failed (rag_load)", failed.stdout)
+
+            # e.g. the rebound version was active before: --apply keeps the current one
+            mismatch = self.run_refresh(
+                base,
+                root,
+                "--epis-only",
+                STUB_DB_OWNER=str(root),
+                FAIL_ON="load_rag_index --verify",
+            )
+            self.assertEqual(mismatch.returncode, 4)
+            self.assertIn("RAG index: failed (rag_load_verify)", mismatch.stdout)
 
     def test_server_key_setup_uses_stdin_and_keeps_a_private_backup(self):
         with tempfile.TemporaryDirectory() as temporary:

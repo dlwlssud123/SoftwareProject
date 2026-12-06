@@ -169,7 +169,7 @@ SOURCE_ORDER = ("welfare_central", "welfare_local", "recipe", "seasonal")
 
 
 def source_summary(welfare_payload: dict | None, recipe_payload: dict | None, chunks: list[Chunk],
-                   seasonal_rows: list[dict] | None = None) -> dict:
+                   seasonal_rows: list[dict] | None = None, epis_payload: dict | None = None) -> dict:
     """원천별 산출 근거: 원본 건수 → 제외(레시피 hold, 제철 상세 없음·비게시) → 색인한 원본 → 나뉜 원본 → 청크 수."""
     per: dict[str, Counter] = {}
     for c in chunks:
@@ -178,9 +178,11 @@ def source_summary(welfare_payload: dict | None, recipe_payload: dict | None, ch
     excluded: dict[str, dict] = {}
     if welfare_payload:
         records.update(f"welfare_{r['source']}" for r in welfare_payload["records"])
-    if recipe_payload:
-        records["recipe"] = len(recipe_payload["records"])
-        excluded["recipe"] = {"hold": sum(1 for r in recipe_payload["records"]
+    # 농정원 레시피도 같은 'recipe' 원천(source_id 'epis:N')
+    recipe_records = [r for p in (recipe_payload, epis_payload) if p for r in p["records"]]
+    if recipe_payload or epis_payload:
+        records["recipe"] = len(recipe_records)
+        excluded["recipe"] = {"hold": sum(1 for r in recipe_records
                                           if (r.get("quality") or {}).get("status") == "hold")}
     if seasonal_rows is not None:
         records["seasonal"] = len(seasonal_rows)
@@ -221,12 +223,12 @@ def diff_chunks(prev: dict[str, str], chunks: list[Chunk]) -> dict:
 def build_index(welfare_payload: dict | None, recipe_payload: dict | None, embedder, *,
                 index_dir: Path = paths.RAG_INDEX_DIR, inputs: dict | None = None,
                 max_chars: int = MAX_CHARS, dry_run: bool = False, show_progress: bool = False,
-                seasonal: tuple[list[dict], str] | None = None) -> dict:
+                seasonal: tuple[list[dict], str] | None = None, epis_payload: dict | None = None) -> dict:
     """청크를 만들고 필요한 것만 임베딩해 인덱스를 다시 쓴다. manifest(dict)를 돌려준다."""
     import numpy as np
 
     t0 = time.perf_counter()
-    chunks = build_chunks(welfare_payload, recipe_payload, max_chars, seasonal=seasonal)
+    chunks = build_chunks(welfare_payload, recipe_payload, max_chars, seasonal=seasonal, epis_payload=epis_payload)
     prev_manifest, prev_ids, prev_vecs = _previous(index_dir, embedder.model_id, embedder.dim)
     changes = diff_chunks(prev_ids, chunks)
     unchanged = (prev_vecs and prev_manifest.get("index_version")
@@ -287,7 +289,8 @@ def build_index(welfare_payload: dict | None, recipe_payload: dict | None, embed
         "max_chars": max_chars,
         "count": len(chunks),
         "by_source_type": dict(Counter(c.source_type for c in chunks)),
-        "sources": source_summary(welfare_payload, recipe_payload, chunks, seasonal[0] if seasonal else None),
+        "sources": source_summary(welfare_payload, recipe_payload, chunks, seasonal[0] if seasonal else None,
+                                  epis_payload),
         "by_section": dict(Counter(c.section for c in chunks)),
         "data_versions": sorted({c.data_version for c in chunks}),
         "inputs": inputs or {},
@@ -317,6 +320,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="레시피 계약 형식 전체 (보완 레시피까지 넣으려면 recipes.contract --corrections 로 만든 것)")
     ap.add_argument("--seasonal", type=Path, default=paths.SEASONAL_RAW,
                     help="이달의 식재료 갱신 수집본 (DB import_seasonal 과 같은 입력·같은 해시)")
+    ap.add_argument("--epis", type=Path, default=paths.EPIS_RECIPES_RAW,
+                    help="농정원 레시피 전체 수집본 (DB import_epis_recipes 와 같은 입력, 한식만 청크로)")
     ap.add_argument("--out", type=Path, default=paths.RAG_INDEX_DIR)
     ap.add_argument("--max-chars", type=int, default=MAX_CHARS)
     ap.add_argument("--batch-size", type=int, default=16)
@@ -329,10 +334,18 @@ def main(argv: list[str] | None = None) -> int:
 
     welfare, recipes = _load_json(args.welfare), _load_json(args.recipes)
     seasonal_payload = _load_json(args.seasonal)
-    if not welfare and not recipes and not seasonal_payload:
+    epis = None
+    if args.epis.exists():
+        from agetech_data.recipes.contract import build_epis
+
+        epis = build_epis(args.epis)
+    else:
+        log.warning("%s 없음 — 농정원 레시피는 건너뜀", args.epis)
+    if not welfare and not recipes and not seasonal_payload and not epis:
         log.error("입력이 하나도 없음")
         return 1
-    sources = (("welfare", args.welfare), ("recipes", args.recipes), ("seasonal", args.seasonal))
+    sources = (("welfare", args.welfare), ("recipes", args.recipes), ("seasonal", args.seasonal),
+               ("epis_recipes", args.epis))
     inputs = {name: {"path": p.resolve().relative_to(paths.REPO_ROOT).as_posix()
                      if p.resolve().is_relative_to(paths.REPO_ROOT) else p.as_posix(),
                      "sha256": _sha256_file(p)}
@@ -345,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
         seasonal = (seasonal_rows(seasonal_payload, []), f"seasonal:{inputs['seasonal']['sha256'][:12]}")
     emb = KureEmbedder(batch_size=args.batch_size, threads=args.threads)
     result = build_index(welfare, recipes, emb, index_dir=args.out, inputs=inputs, max_chars=args.max_chars,
-                         dry_run=args.dry_run, show_progress=True, seasonal=seasonal)
+                         dry_run=args.dry_run, show_progress=True, seasonal=seasonal, epis_payload=epis)
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 0
 

@@ -376,3 +376,12 @@ def test_rebuild_reuses_vectors_from_db_csv_when_index_files_are_missing(tmp_pat
     # 다른 모델로 만든 CSV 벡터는 쓰지 않는다
     (tmp_path / "chunks.jsonl").unlink()
     assert build_index(welfare, recipes, FakeEmbedder("other@2"), index_dir=tmp_path)["embedded_this_run"] == 7
+
+
+def test_manifest_counts_epis_recipes_as_recipe_source(tmp_path):
+    welfare, recipes = payloads()
+    epis = {"input": {"sha256": "ab" * 32},
+            "records": [{**copy.deepcopy(recipes["records"][0]), "recipe_id": "epis:7"}]}
+    m = build_index(welfare, recipes, FakeEmbedder(), index_dir=tmp_path, epis_payload=epis)
+    assert m["sources"]["recipe"]["records"] == len(recipes["records"]) + 1
+    assert "epis_recipes:" + "ab" * 6 in m["data_versions"]

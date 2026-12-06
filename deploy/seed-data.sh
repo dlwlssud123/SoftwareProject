@@ -60,6 +60,13 @@ run=("${compose[@]}" --file "$bundle/seed.compose.yaml" run --rm --no-deps -T --
 # Imports and verifies all sources. Without an embedding environment the RAG build steps are
 # skipped (no_embed_env); the index built from these same snapshots is loaded next.
 "${run[@]}" python -m app.jobs.daily_refresh --skip-refresh --verify
+# EPIS (농정원) recipes come only with an index built from them. daily_refresh imports them only
+# with --source (a refresh), so import here and map their ingredients before loading the index.
+if [[ -f "$bundle/data/raw/recipes/epis_recipes.json" ]]; then
+  "${run[@]}" python -m app.jobs.import_epis_recipes --apply
+  "${run[@]}" python -m app.jobs.import_epis_recipes --verify
+  "${run[@]}" python -m app.jobs.map_recipe_foods --apply
+fi
 "${run[@]}" python -m app.jobs.load_rag_index --apply
 "${run[@]}" python -m app.jobs.load_rag_index --verify
 echo 'Public data imported and verified; RAG index loaded (in each chunks entry, loaded should equal in_index).'

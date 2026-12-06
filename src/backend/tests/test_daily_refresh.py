@@ -147,9 +147,12 @@ def test_build_steps_order_and_options():
     assert set(steps["rag_index"].needs) == {
         "import_welfare",
         "import_public_data",
+        "import_seasonal",
         "welfare_build",
         "recipes_contract",
     }
+    epis = {s.name: s for s in dr.build_steps(sources=["recipes", "epis_recipes"])}
+    assert "import_epis_recipes" in epis["rag_index"].needs
     assert steps["rag_index"].runtime == steps["rag_export"].runtime == "rag"
     assert [s.name for s in dr.build_steps(refresh=False, rag=False)] == DEFAULT_ORDER[
         1:6

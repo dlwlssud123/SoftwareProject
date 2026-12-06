@@ -183,6 +183,16 @@ def test_build_chunks_adds_seasonal_rows_after_recipes_in_month_order():
     assert months == sorted(months) and {c.data_version for c in cs[1:]} == {"seasonal:a2a04dbc7bb2"}
 
 
+def test_build_chunks_adds_epis_recipes_after_cookrcp01_with_their_own_version():
+    # 농정원 레시피도 'recipe' 청크 — 공개 ID 'epis:N'이 source_id, 판본은 농정원 수집본 해시
+    epis = {"input": {"sha256": "ab12cd34ef56aa"}, "records": [recipe_rec("epis:3")]}
+    cs = build_chunks(None, {"input": {"sha256": "6d0635b4aa4c0fd0"}, "records": [recipe_rec("28")]},
+                      epis_payload=epis)
+    assert [(c.source_type, c.source_id, c.data_version) for c in cs] == [
+        ("recipe", "28", "recipes:6d0635b4aa4c"), ("recipe", "epis:3", "epis_recipes:ab12cd34ef56")]
+    assert cs[1].chunk_id.startswith("recipe:epis:3:")
+
+
 @pytest.mark.skipif(not paths.SEASONAL_RAW.exists(), reason="이달의 식재료 수집본 없음 (refresh 필요)")
 def test_real_seasonal_chunks():
     from agetech_data.rag.chunks import seasonal_chunks

@@ -183,9 +183,17 @@ def build_steps(
                     ),
                 ),
             )
+            # The index reads every recipe and seasonal input; chunks built from a snapshot that
+            # was not imported would not match the published rows.
             rag_needs = (
                 "import_welfare",
                 "import_public_data",
+                *(
+                    ("import_epis_recipes",)
+                    if sources and "epis_recipes" in sources
+                    else ()
+                ),
+                "import_seasonal",
                 "welfare_build",
                 "recipes_contract",
             )
@@ -317,6 +325,8 @@ def rag_preflight(not_before: datetime) -> dict:
             needed.update(("import_public_data", "recipes_contract"))
         if "import_seasonal" in planned:
             needed.add("import_seasonal")
+        if "import_epis_recipes" in planned:
+            needed.add("import_epis_recipes")
         needed.update(
             {f"{name}_verify" for name in needed if f"{name}_verify" in planned}
         )
@@ -339,6 +349,17 @@ def rag_preflight(not_before: datetime) -> dict:
             or not seasonal["items"]
         ):
             return {"ready": False, "reason": "seasonal_snapshot_incomplete"}
+        # EPIS recipes are an optional index input (rag.index --epis, read when the file exists):
+        # a damaged snapshot keeps the previous index instead of failing the rebuild.
+        if paths.EPIS_RECIPES_RAW.exists():
+            from agetech_data.recipes.epis import validate_snapshot
+
+            try:
+                validate_snapshot(
+                    json.loads(paths.EPIS_RECIPES_RAW.read_bytes().decode("utf-8-sig"))
+                )
+            except (ValueError, TypeError, KeyError, AttributeError):
+                return {"ready": False, "reason": "epis_snapshot_invalid"}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {"ready": False, "reason": "input_unavailable"}
     return {"ready": True, "reason": "inputs_verified"}

@@ -5,7 +5,7 @@
 | 작성 | 최재영 (데이터) |
 | 대상 | DB 적재·AI 도우미 API(이진녕), 검색 품질·상태 표시(김민찬) |
 | 결정·표 | 모델·서버 결정은 `rag_embedding_decision.md`, 표는 백엔드 Alembic `20261114_03`(4절), 검색 SQL은 `sql/rag_search.sql`(5절) |
-| 입력 | `data/processed/welfare_elderly.json`(복지 정제, `welfare.build`), `data/processed/recipes_api_all.json`(레시피 계약 형식 전체, `recipes.contract --input data/raw/recipes/cookrcp01_all.json --corrections src/frontend/assets/data/recipe_corrections.json` — 보완표 적용 = DB 게시 내용), `data/raw/seasonal/food_month.json`(이달의 식재료 갱신 수집본 — DB `import_seasonal`과 같은 입력, 11/13 추가) |
+| 입력 | `data/processed/welfare_elderly.json`(복지 정제, `welfare.build`), `data/processed/recipes_api_all.json`(레시피 계약 형식 전체, `recipes.contract --input data/raw/recipes/cookrcp01_all.json --corrections src/frontend/assets/data/recipe_corrections.json` — 보완표 적용 = DB 게시 내용), `data/raw/seasonal/food_month.json`(이달의 식재료 갱신 수집본 — DB `import_seasonal`과 같은 입력, 11/13 추가), `data/raw/recipes/epis_recipes.json`(농정원 레시피 전체 수집본 — DB `import_epis_recipes`와 같은 입력, 한식만 `recipes.contract.build_epis`로 계약 형식으로 바꿔 넣음, 12/06 추가. 없으면 건너뜀) |
 | 설치 | `uv sync --extra embed` — torch CPU 전용판 + sentence-transformers. 모델 `nlpai-lab/KURE-v1`(약 2.3GB)은 첫 실행 때 Hugging Face 캐시로 받음 |
 
 ## 1. 명령
@@ -58,7 +58,7 @@
 | `index_version` | `20261107T072117Z` | 인덱스 판본. 기본 키는 (`index_version`, `chunk_id`) |
 | `chunk_id` | `welfare_local:WLF00004828:all:1` | `<source_type>:<source_id>:<section>:<번호>`. 다시 만들어도 같은 값 |
 | `source_type` | `welfare_central` / `welfare_local` / `recipe` / `seasonal` | `seasonal` = 이달의 식재료(11/13) |
-| `source_id` | `WLF00004828` / `28` / `m11-139` | 복지 `serv_id` / 레시피 `recipe_id` / 제철 `row_id`(`m<월>-<원천 순번>`, = `seasonal_foods.source_id`) |
+| `source_id` | `WLF00004828` / `28` / `epis:113` / `m11-139` | 복지 `serv_id` / 레시피 `recipe_id`(식품안전나라는 숫자, 농정원은 공개 ID `epis:N` — 12/06) / 제철 `row_id`(`m<월>-<원천 순번>`, = `seasonal_foods.source_id`) |
 | `section` | `all` / `overview` / `benefits` / `apply` / `steps` / `origin` / `efficacy` / `buy` / `store` / `intake` | 나누지 않으면 `all`. 제철은 `origin`(유래·특징) / `efficacy`(영양·효능) / `buy`(고르는 법) / `store`(보관·손질) / `intake`(먹는 법·관련 레시피) — 12/04 전에는 `overview`(유래+영양)·`buy_store`(고르기+보관)로 묶어 보관 질문에 '먹는 법' 조각이 먼저 맞았다 |
 | `chunk_no` | `1` | 같은 원본 안 순서 |
 | `title` | `경로우대사업` | |
@@ -88,8 +88,9 @@
    1. CSV 칸 이름·행 수·판본·모델이 manifest와 같은지 파일에서 확인하고, 임시 표에 COPY한 뒤 한 번 더 확인 → 다르면 적재하지 않고 종료 코드 1
    2. **게시 판본 지문 붙이기**: CSV의 `source_row_sha256`(청크를 만든 원본 행 해시)이 `rag_source_active.row_sha256`과 같은 청크에 그 행의 `record_sha256`(게시 판본 `fingerprint`)을 `source_record_sha256`으로 붙인다. 맞는 게시 행이 없는 청크는 넣지 않는다(검색에 틀린 근거 대신 '없음'). **'게시 중' 조건은 이 뷰 한 곳에만 있어** 적재와 검색이 어긋나지 않는다:
       - 레시피: `recipes.provider = 'foodsafetykorea:COOKRCP01'`, 활성 `recipe_revisions`가 `hold` 아님 → 행 해시 `effective_sha256`(보완표 적용 후 행 = 앱·API가 보여 주는 내용). 11/13부터 청크를 보완 후 행으로 만들어(`recipes.contract --corrections`) 보완표로 고친 레시피(33·36·642·276)도 들어간다. 보완표 없이 만든 입력이면 고친 4건은 해시가 달라 빠진다.
+      - 농정원 레시피(12/06, 마이그레이션 `20261206_01`): `recipes.provider = 'epis:TI_RECIPE'`, 활성 판본 `hold` 아님 → 출처 ID는 공개 ID `'epis:' || source_id`, 행 해시 `effective_sha256`(`recipes.epis.effective_recipe` 행 = DB 가져오기와 같은 행). 청크 원천 종류는 식품안전나라와 같은 `recipe`라 음식 검색에 함께 나온다. 서버 수집본이 DB 게시본보다 새로우면(수집만 되고 가져오기 실패) 그 레시피 청크는 해시가 달라 넣지 않는다.
       - 복지: 중앙 `ssis:NationalWelfareInformationsV001`·`central_nationwide` / 지자체 `ssis:LocalGovernmentWelfareInformations`·`local`, `publication_status = 'published'`, 활성 판본 `detail_state = 'ready'`·`hold` 아님 → 행 해시 `content_sha256`(정제 레코드 내용 해시). DB 적재(`app.jobs.import_welfare`)와 청크가 **같은 갱신 수집본·같은 정제 레코드**를 쓰므로 맞는다(11/11 이진녕 확인, `welfare_db_import.md`). 조회수·확인 시각만 바뀐 날은 DB 새 판본도, 청크 해시 변화도 없다.
-      - 제철 식재료: `seasonal_foods.provider = 'data.go.kr:15168024'`, `is_published`, `detail_status = 'ok'` → 행 해시·지문 모두 `content_sha256`(이 표엔 판본 fingerprint가 없음). 레시피 연결이 바뀐 것은 내용 해시에 들어가지 않아 청크도 그대로다.
+      - 제철 식재료: `seasonal_foods.provider = 'data.go.kr:15168024'`, `is_published`, `detail_status = 'ok'` → 행 해시·지문 모두 `content_sha256`(이 표엔 판본 fingerprint가 없음). 레시피 연결이 바뀐 것은 내용 해시에 들어가지 않아 청크도 그대로다. 12/06(마이그레이션 `20261206_01`)부터 관리자 검수도 앱과 같은 규칙으로 따른다 — 검수 기록이 있으면 `published`이고 검수한 내용이 지금 내용과 같을 때만 게시(`source_review.visible_expression`). 관리자가 숨기면 그 즉시 AI 도우미 검색에서 빠진다. 뷰에 고정한 검수 필드는 시험으로 `source_review.FIELDS`와 묶었다.
       - 하나도 안 붙으면 적재하지 않고 종료 코드 1. 결과 JSON에 `source_type`별 `in_index`(인덱스 청크)·`loaded`(넣은 청크).
    3. **판본 이름 = `<manifest index_version>.<지문 묶음 sha256 앞 12자리>`** (지문 묶음 = 넣은 청크의 `chunk_id`·지문 줄을 정렬한 sha256, `binding_sha256` 칸 · manifest 판본은 `manifest_version` 칸). `rag.index`는 청크 행이 그대로면 판본 이름을 유지하는데, 레시피 검증 판본이 올라가 재적재되면(예: #41 검증 v4) 내용은 같아도 레시피 1,156건의 게시 지문이 모두 바뀐다. 초안의 psql 스크립트는 manifest 판본만 보고 '이미 있음'으로 건너뛰어 **그 청크가 전부 검색에서 빠졌다**(복지·제철 청크가 그날 하나도 안 바뀌면 다음 변경 때까지) → 지문까지 이름에 넣어 새 판본으로 다시 적재한다. 같은 인덱스·같은 지문이면 이름이 같아 다시 돌려도 아무것도 안 한다(`already_active`). 한 번 활성이었던 이름은 자동으로 다시 활성화하지 않는다(`previously_activated`, 종료 코드 0) — 운영자가 일부러 되돌린 판본을 매일 작업이 되살리지 않게. 게시 지문이 예전 상태로 돌아간 경우도 같아서 `--verify`가 다름을 알리고, 바꾸려면 `--rollback <판본>`.
    4. `rag_rollback_index`와 같은 표 잠금(EXCLUSIVE — 검색 SELECT는 그대로 됨)을 잡고 `loading` 등록(`chunk_count` = 실제로 넣은 수) → 청크 넣기 → 행 수·모델 확인 → 이전 `active` → `retired`, 새 판본 → `active` → **직전 판본 하나만 남기고** 오래된 `retired`·`failed` 삭제(청크는 함께 지워짐 — 매일 새 판본이 생겨도 DB가 계속 커지지 않음). 결과 JSON에 `previous_active`·`pruned`.

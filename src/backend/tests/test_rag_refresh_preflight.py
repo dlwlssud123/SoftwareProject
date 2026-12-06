@@ -13,6 +13,7 @@ def inputs(tmp_path, monkeypatch):
         "WELFARE_PROCESSED",
         "RECIPES_API_ALL",
         "SEASONAL_RAW",
+        "EPIS_RECIPES_RAW",
     ):
         monkeypatch.setattr(dr.paths, name, tmp_path / f"{name}.json")
     steps = dr.build_steps(welfare_only=True, verify=True)
@@ -128,3 +129,24 @@ def test_preflight_cli_is_read_only_and_requires_current_run(inputs):
     with pytest.raises(SystemExit) as error:
         dr.main(["--rag-preflight"])
     assert error.value.code == 2
+
+
+def test_epis_snapshot_is_optional_but_must_be_complete_when_present(inputs, tmp_path):
+    from test_epis_import import epis_snapshot
+
+    assert check()["ready"]  # no EPIS snapshot: the index is built without EPIS recipes
+    dr.paths.EPIS_RECIPES_RAW.write_bytes(epis_snapshot(tmp_path).read_bytes())
+    assert check() == {"ready": True, "reason": "inputs_verified"}
+    data = json.loads(dr.paths.EPIS_RECIPES_RAW.read_text(encoding="utf-8"))
+    data["items"][0]["steps"].clear()
+    dr.paths.EPIS_RECIPES_RAW.write_text(json.dumps(data), encoding="utf-8")
+    assert check() == {"ready": False, "reason": "epis_snapshot_invalid"}
+    dr.paths.EPIS_RECIPES_RAW.write_text("{broken", encoding="utf-8")
+    assert check() == {"ready": False, "reason": "epis_snapshot_invalid"}
+
+
+def test_planned_epis_import_must_succeed(inputs):
+    inputs["planned"].append("import_epis_recipes")
+    inputs["steps"].append({"name": "import_epis_recipes", "status": "failed"})
+    save(inputs)
+    assert not check()["ready"]
