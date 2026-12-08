@@ -344,6 +344,307 @@ class _ProverbGameState extends State<ProverbGame> {
   }
 }
 
+class GroceryMemoryGame extends StatefulWidget {
+  const GroceryMemoryGame({super.key});
+
+  @override
+  State<GroceryMemoryGame> createState() => _GroceryMemoryGameState();
+}
+
+class _GroceryMemoryGameState extends State<GroceryMemoryGame> {
+  static const _foods = ['사과', '달걀', '감자', '두부', '우유', '당근', '배추', '바나나'];
+  late List<String> _options;
+  late Set<String> _target;
+  final _found = <String>{};
+  var _round = 1;
+  var _remembering = true;
+  var _mistake = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareRound();
+  }
+
+  void _prepareRound() {
+    _options = (List.of(_foods)..shuffle()).take(6).toList();
+    _target = _options.take(_round == 1 ? 2 : 3).toSet();
+    _options.shuffle();
+    _found.clear();
+    _remembering = true;
+    _mistake = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final complete = _found.length == _target.length;
+    return Scaffold(
+      appBar: AppBar(title: const Text('장보기 기억')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          if (complete && _round == 3)
+            _GameFinished(
+              message: '장보기 목록을 모두 기억했어요!',
+              detail: '세 번의 장보기를 마쳤어요.',
+              onRestart: () => setState(() {
+                _round = 1;
+                _prepareRound();
+              }),
+            )
+          else ...[
+            Text('장보기 $_round / 3'),
+            const SizedBox(height: 12),
+            Text(
+              _remembering ? '살 물건을 기억해 보세요' : '아까 본 물건을 골라 보세요',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            if (_remembering) ...[
+              for (final food in _target)
+                Text(food, style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => setState(() => _remembering = false),
+                child: const Text('다 기억했어요'),
+              ),
+            ] else ...[
+              Semantics(
+                liveRegion: true,
+                child: Text('찾은 물건 ${_found.length} / ${_target.length}'),
+              ),
+              if (_mistake) const Text('다른 물건이에요. 목록을 다시 볼 수 있어요.'),
+              for (final food in _options)
+                OutlinedButton.icon(
+                  onPressed: complete || _found.contains(food)
+                      ? null
+                      : () => setState(() {
+                          _mistake = !_target.contains(food);
+                          if (!_mistake) _found.add(food);
+                        }),
+                  icon: Icon(
+                    _found.contains(food)
+                        ? Icons.check
+                        : Icons.shopping_basket_outlined,
+                  ),
+                  label: Text(food),
+                ),
+              if (complete)
+                FilledButton(
+                  onPressed: () => setState(() {
+                    _round++;
+                    _prepareRound();
+                  }),
+                  child: const Text('다음 장보기'),
+                )
+              else
+                TextButton(
+                  onPressed: () => setState(() => _remembering = true),
+                  child: const Text('목록 다시 보기'),
+                ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class OddPictureGame extends StatefulWidget {
+  const OddPictureGame({super.key});
+
+  @override
+  State<OddPictureGame> createState() => _OddPictureGameState();
+}
+
+class _OddPictureGameState extends State<OddPictureGame> {
+  static const _pictures = [
+    (icon: Icons.umbrella, label: '우산'),
+    (icon: Icons.local_cafe, label: '찻잔'),
+    (icon: Icons.access_time, label: '시계'),
+    (icon: Icons.directions_bus, label: '버스'),
+    (icon: Icons.local_florist, label: '꽃'),
+    (icon: Icons.local_phone, label: '전화기'),
+  ];
+  late List<int> _tiles;
+  late int _different;
+  var _round = 0;
+  var _found = false;
+  var _mistake = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareRound();
+  }
+
+  void _prepareRound() {
+    final pair = List.generate(_pictures.length, (index) => index)..shuffle();
+    _different = pair[0];
+    _tiles = [_different, ...List.filled(_round < 2 ? 5 : 8, pair[1])]
+      ..shuffle();
+    _found = false;
+    _mistake = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('다른 그림 찾기')),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        if (_round == 4)
+          _GameFinished(
+            message: '다른 그림을 모두 찾았어요!',
+            detail: '네 문제를 마쳤어요.',
+            onRestart: () => setState(() {
+              _round = 0;
+              _prepareRound();
+            }),
+          )
+        else ...[
+          Text('문제 ${_round + 1} / 4'),
+          const SizedBox(height: 12),
+          Text(
+            '다른 그림 하나를 찾아보세요',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) => Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (var index = 0; index < _tiles.length; index++)
+                  SizedBox(
+                    width: (constraints.maxWidth - 20) / 3,
+                    height: 72,
+                    child: OutlinedButton(
+                      key: ValueKey('odd-tile-$index'),
+                      onPressed: _found
+                          ? null
+                          : () => setState(() {
+                              _found = _tiles[index] == _different;
+                              _mistake = !_found;
+                            }),
+                      child: Icon(
+                        _pictures[_tiles[index]].icon,
+                        size: 34,
+                        semanticLabel: _pictures[_tiles[index]].label,
+                        color: _found && _tiles[index] == _different
+                            ? green
+                            : blue,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (_mistake) const Text('같은 그림이에요. 다른 그림을 찾아보세요.'),
+          if (_found) ...[
+            const SizedBox(height: 12),
+            const Text('찾았어요!'),
+            FilledButton(
+              onPressed: () => setState(() {
+                _round++;
+                if (_round < 4) _prepareRound();
+              }),
+              child: Text(_round == 3 ? '마치기' : '다음 문제'),
+            ),
+          ],
+        ],
+      ],
+    ),
+  );
+}
+
+class EverydayOrderGame extends StatefulWidget {
+  const EverydayOrderGame({super.key});
+
+  @override
+  State<EverydayOrderGame> createState() => _EverydayOrderGameState();
+}
+
+class _EverydayOrderGameState extends State<EverydayOrderGame> {
+  static const _activities = [
+    (title: '편지 보내기', steps: ['편지지에 글 쓰기', '편지를 봉투에 넣기', '우표를 붙인 봉투를 우체통에 넣기']),
+    (
+      title: '기념사진 인화하기',
+      steps: ['기념사진 찍기', '찍은 사진을 골라 인화하기', '인화한 사진을 앨범에 넣기'],
+    ),
+    (title: '콩나물 기르기', steps: ['콩을 물에 불리기', '싹이 자라도록 물 주기', '다 자란 콩나물을 거두기']),
+  ];
+  late List<int> _options;
+  var _round = 0;
+  var _next = 0;
+  var _mistake = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareRound();
+  }
+
+  void _prepareRound() {
+    _options = List.generate(_activities[_round].steps.length, (index) => index)
+      ..shuffle();
+    _next = 0;
+    _mistake = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final done = _round == _activities.length;
+    final activity = done ? null : _activities[_round];
+    return Scaffold(
+      appBar: AppBar(title: const Text('생활 순서 맞추기')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          if (activity == null)
+            _GameFinished(
+              message: '생활 순서를 모두 맞췄어요!',
+              detail: '세 가지 활동을 차근차근 마쳤어요.',
+              onRestart: () => setState(() {
+                _round = 0;
+                _prepareRound();
+              }),
+            )
+          else ...[
+            Text('문제 ${_round + 1} / ${_activities.length}'),
+            Text(
+              activity.title,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 10),
+            const Text('먼저 해야 할 일부터 하나씩 골라 보세요.'),
+            for (var index = 0; index < _next; index++)
+              Text('${index + 1}. ${activity.steps[index]}'),
+            const SizedBox(height: 14),
+            for (final index in _options.where((index) => index >= _next))
+              OutlinedButton(
+                onPressed: () => setState(() {
+                  _mistake = index != _next;
+                  if (!_mistake) _next++;
+                }),
+                child: Text(activity.steps[index]),
+              ),
+            if (_mistake) const Text('그 전에 할 일이 있어요. 다시 골라 보세요.'),
+            if (_next == activity.steps.length)
+              FilledButton(
+                onPressed: () => setState(() {
+                  _round++;
+                  if (_round < _activities.length) _prepareRound();
+                }),
+                child: Text(_round + 1 == _activities.length ? '마치기' : '다음 문제'),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _GameFinished extends StatelessWidget {
   const _GameFinished({
     required this.message,

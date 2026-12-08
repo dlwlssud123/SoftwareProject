@@ -20,6 +20,7 @@ from app.schemas.ai import (
     ChatAnswer,
     ChatResult,
     ChatSource,
+    DocumentText,
     FoodInference,
     IngredientInference,
 )
@@ -386,6 +387,36 @@ def test_disabled_ai_returns_actionable_error_without_provider_call(ai_db, monke
     )
     call.assert_not_called()
     assert db.scalar(select(func.count()).select_from(AIUsageBucket)) == 0
+
+
+def test_document_ocr_requires_consent_and_does_not_create_a_record(ai_db, monkeypatch):
+    client, db = ai_db
+    _, headers = guest(client)
+    provider = Mock(return_value=DocumentText(text="주민센터 안내"))
+    monkeypatch.setattr(nvidia_ai, "transcribe_document", provider)
+    path = BASE + "/document-photo"
+    body = {"image_base64": base64.b64encode(picture(metadata=True)).decode()}
+
+    assert (
+        client.post(path, json={**body, "allow_external_processing": True}).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            path, json={**body, "allow_external_processing": False}, headers=headers
+        ).status_code
+        == 422
+    )
+    provider.assert_not_called()
+    result = read(
+        client.post(
+            path, json={**body, "allow_external_processing": True}, headers=headers
+        )
+    )
+    assert result == {"text": "주민센터 안내"}
+    clean = provider.call_args.args[0]
+    assert clean.startswith(b"\xff\xd8") and b"private-person" not in clean
+    assert db.scalar(select(func.count()).select_from(MealLog)) == 0
 
 
 def test_photo_defaults_to_source_serving_or_explicit_ai_estimate(ai_db, monkeypatch):

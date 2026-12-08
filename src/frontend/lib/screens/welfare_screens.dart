@@ -146,6 +146,7 @@ class _WelfareSearchScreenState extends State<WelfareSearchScreen> {
                 MaterialPageRoute<void>(
                   builder: (_) => _WelfareResultsScreen(
                     api: widget.api,
+                    age: age,
                     search: () => widget.api.recommend(
                       age: age,
                       region: region,
@@ -164,8 +165,13 @@ class _WelfareSearchScreenState extends State<WelfareSearchScreen> {
 }
 
 class _WelfareResultsScreen extends StatefulWidget {
-  const _WelfareResultsScreen({required this.api, required this.search});
+  const _WelfareResultsScreen({
+    required this.api,
+    required this.age,
+    required this.search,
+  });
   final WelfareApi api;
+  final int age;
   final Future<WelfareResults> Function() search;
   @override
   State<_WelfareResultsScreen> createState() => _WelfareResultsScreenState();
@@ -189,8 +195,13 @@ class _WelfareResultsScreenState extends State<_WelfareResultsScreen> {
             const SizedBox(height: 12),
           ],
           if (data.items.isEmpty)
-            const Notice(
-              '검색된 복지 정보가 없어요. 이전 화면에서 지역을 확인하거나 시·군·구를 비우고 다시 찾아보세요.',
+            const Notice('이 나이와 지역에서 안내할 수 있는 사업을 찾지 못했어요. 공식 복지로에서 더 찾아보세요.'),
+          if (data.items.isEmpty || widget.age < 65)
+            OutlinedButton.icon(
+              onPressed: () =>
+                  openLink(context, Uri.https('www.bokjiro.go.kr')),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('복지로에서 더 찾아보기'),
             ),
           for (final match in data.items)
             Card(

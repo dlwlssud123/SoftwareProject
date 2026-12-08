@@ -14,6 +14,7 @@ from app.core.errors import AppError
 from app.schemas.ai import (
     ChatAnswer,
     ChatRequest,
+    DocumentText,
     FoodInference,
     IngredientInference,
     PhotoRequest,
@@ -50,6 +51,30 @@ def test_preprocessing_removes_metadata_and_resizes_without_writing_files():
         assert decoded.format == "JPEG" and decoded.size == (1024, 819)
         assert not decoded.getexif() and "Author" not in decoded.info
     assert b"private-person" not in clean
+
+
+def test_document_transcription_uses_image_and_copies_only_text(
+    configured, monkeypatch
+):
+    clean = nvidia_ai.sanitize_photo(
+        base64.b64encode(picture(size=(1500, 1200), metadata=True)), max_side=1600
+    )
+    with Image.open(io.BytesIO(clean)) as decoded:
+        assert decoded.size == (1500, 1200)
+        assert "Author" not in decoded.info
+    opener = Mock()
+    opener.open.return_value = reply(
+        json.dumps({"text": "주민센터 안내\n[읽기 어려움]"})
+    )
+    monkeypatch.setattr(nvidia_ai, "build_opener", lambda *_: opener)
+    assert nvidia_ai.transcribe_document(clean).text == "주민센터 안내\n[읽기 어려움]"
+    body = json.loads(opener.open.call_args.args[0].data)
+    parts = body["messages"][1]["content"]
+    assert [part["type"] for part in parts] == ["text", "image_url"]
+    assert parts[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    assert DocumentText(text=None).text is None
+    with pytest.raises(ValidationError):
+        DocumentText.model_validate({"text": "  "})
 
 
 @pytest.mark.parametrize(

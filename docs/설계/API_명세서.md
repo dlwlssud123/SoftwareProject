@@ -7,9 +7,13 @@
 | `GET /api/v1/health-videos` | 불필요 | `topic=stretching/hands/healthy_life` 선택, `limit`·`offset`. `data.items/total/limit/offset` 반환 |
 | `GET /api/v1/health-videos/{id}` | 불필요 | 게시 중인 영상 메타데이터. 미등록·게시 중단은 `VIDEO_NOT_FOUND` 404 |
 
-각 항목은 `id`, `topic`, `title`, `publisher`, `video_id`, `source_url`, `checked_on`이다. 앱은 검증한 11자리 `video_id`로 YouTube watch 주소를 만들고 사용자가 재생 버튼을 누를 때 외부 앱/브라우저를 연다. 출처 URL은 HTTPS·확인한 기관/플랫폼 도메인만 허용한다. 손상된 목록은 `VIDEO_CATALOG_UNAVAILABLE` 503이며 빈 성공으로 바꾸지 않는다. 서버는 외부 영상이나 메타데이터를 매 요청마다 가져오지 않는다. 원본 삭제·연령/지역 제한은 플랫폼에서 달라질 수 있다.
+각 항목은 `id`, `topic`, `title`, `publisher`, `video_id`, `source_url`, `checked_on`이다. 앱은 검증한 11자리 `video_id`로 YouTube 썸네일과 임베디드 재생 주소를 만든다. 재생 버튼은 앱 내 웹뷰에서 플레이어를 열고, 별도의 YouTube 링크도 제공한다. 출처 URL은 HTTPS·확인한 기관/플랫폼 도메인만 허용한다. 손상된 목록은 `VIDEO_CATALOG_UNAVAILABLE` 503이다. 서버는 외부 영상이나 메타데이터를 매 요청마다 가져오지 않는다. 원본 삭제·연령/지역 제한은 플랫폼에서 달라질 수 있다.
 
 기존 예정 `/videos` 경로와 구분하며, 실행 계약은 함께 갱신한 `openapi.json`을 따른다. 새 DB 마이그레이션·환경변수·유료 API 키는 필요 없다.
+
+## 사진 도우미 글자 읽기
+
+`POST /api/v1/ai/document-photo`는 게스트 또는 정회원 세션과 명시적 외부 처리 동의가 필요하다. 요청은 `image_base64`(최대 2MB JPG/PNG)와 `allow_external_processing: true`를 받는다. 서버는 사진 메타데이터를 제거해 NVIDIA 멀티모달 모델에 전달하고, `data.text`에 읽은 글자 또는 `null`을 반환한다. 사진과 결과 글자는 서버에 저장하지 않는다. AI 일일 이용 한도는 기존 음식 사진 기능과 공유한다.
 
 - 작성일: 2026-11-03
 - 갱신일: 2026-11-18

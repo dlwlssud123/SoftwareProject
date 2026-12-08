@@ -108,12 +108,12 @@ def recommend_welfare(
     ranked = recommend_services(matches, body.age, body.lives_alone)
     warnings = [
         "확인해 볼 만한 복지 사업 안내예요. 수급 자격이나 현재 신청 가능 여부를 확정하지 않아요.",
-        "연령·가구 관련 원문은 정렬에만 사용해요. 소득 등 세부 요건은 공식 안내나 문의처에서 확인해 주세요.",
+        "지원 대상에서 확인되는 연령 기준을 반영했어요. 소득·가구 등 세부 요건은 공식 안내나 문의처에서 확인해 주세요.",
         *notes,
     ]
     if body.age < 65:
         warnings.append(
-            "현재 자료는 노년층 관련 사업 중심으로 수집되어 다른 연령의 사업은 빠질 수 있어요."
+            "현재 자료는 노년층 관련 사업 중심이에요. 다른 연령의 지원은 복지로에서도 찾아볼 수 있어요."
         )
     return WelfareRecommendationResponse(
         data=RecommendationResult(

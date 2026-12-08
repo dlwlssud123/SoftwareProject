@@ -34,6 +34,10 @@ class HealthVideo {
   final VideoTopic topic;
   final Uri sourceUrl;
   Uri get watchUrl => Uri.https('www.youtube.com', '/watch', {'v': videoId});
+  Uri get playerUrl =>
+      Uri.https('www.youtube.com', '/embed/$videoId', {'playsinline': '1'});
+  Uri get thumbnailUrl =>
+      Uri.https('i.ytimg.com', '/vi/$videoId/hqdefault.jpg');
   factory HealthVideo.fromJson(Map<String, dynamic> row) {
     final id = _text(row['id'], 60),
         videoId = _text(row['video_id'], 11),

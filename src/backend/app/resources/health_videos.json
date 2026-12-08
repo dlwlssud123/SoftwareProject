@@ -28,5 +28,65 @@
     "source_url": "https://www.youtube.com/@nhicsns",
     "checked_on": "2026-11-25",
     "active": true
+  },
+  {
+    "id": "chair-exercise",
+    "topic": "stretching",
+    "title": "의자에 앉은 채로 운동",
+    "publisher": "인천광역시서구체육회",
+    "video_id": "i8z3j1OodCw",
+    "source_url": "https://www.seohae.go.kr/open_content/office/bbs/bbsMsgDetail.do?bcd=notice&msg_seq=25922",
+    "checked_on": "2026-12-08",
+    "active": true
+  },
+  {
+    "id": "chair-lower-stretch",
+    "topic": "stretching",
+    "title": "의자 스트레칭과 하체 근력운동",
+    "publisher": "인천광역시서구체육회",
+    "video_id": "hGq4xJ4JBBY",
+    "source_url": "https://www.seohae.go.kr/open_content/office/bbs/bbsMsgDetail.do?bcd=notice&msg_seq=25922",
+    "checked_on": "2026-12-08",
+    "active": true
+  },
+  {
+    "id": "seated-lying-stretch",
+    "topic": "stretching",
+    "title": "앉거나 누워서 하는 스트레칭",
+    "publisher": "인천광역시서구체육회",
+    "video_id": "EyptVS-9U-w",
+    "source_url": "https://www.seohae.go.kr/open_content/office/bbs/bbsMsgDetail.do?bcd=notice&msg_seq=25922",
+    "checked_on": "2026-12-08",
+    "active": true
+  },
+  {
+    "id": "scarf-exercise",
+    "topic": "hands",
+    "title": "스카프를 활용한 운동법",
+    "publisher": "인천광역시서구체육회",
+    "video_id": "_ZWa-_5NuLY",
+    "source_url": "https://www.seohae.go.kr/open_content/office/bbs/bbsMsgDetail.do?bcd=notice&msg_seq=25922",
+    "checked_on": "2026-12-08",
+    "active": true
+  },
+  {
+    "id": "lower-body-exercise",
+    "topic": "healthy_life",
+    "title": "어르신 하체 근력 운동",
+    "publisher": "인천광역시서구체육회",
+    "video_id": "8JZ9K31XiPA",
+    "source_url": "https://www.seohae.go.kr/open_content/office/bbs/bbsMsgDetail.do?bcd=notice&msg_seq=25922",
+    "checked_on": "2026-12-08",
+    "active": true
+  },
+  {
+    "id": "senior-dance-exercise",
+    "topic": "healthy_life",
+    "title": "어르신 댄스체조",
+    "publisher": "인천광역시서구체육회",
+    "video_id": "zGz1YqkEnwk",
+    "source_url": "https://www.seohae.go.kr/open_content/office/bbs/bbsMsgDetail.do?bcd=notice&msg_seq=25922",
+    "checked_on": "2026-12-08",
+    "active": true
   }
 ]
