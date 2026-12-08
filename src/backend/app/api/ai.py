@@ -32,6 +32,7 @@ from app.models import (
 from app.schemas.ai import (
     ChatRequest,
     ChatResult,
+    DocumentText,
     IngredientCandidate,
     IngredientRequest,
     IngredientResult,
@@ -267,6 +268,21 @@ def _matches(db, dish, fallback_index):
         )
         for food, revision, imported_at in rows
     ]
+
+
+@router.post("/document-photo", response_model=SuccessResponse[DocumentText])
+def document_photo(
+    request: Request, payload: PhotoRequest, db: DbSession, auth: CurrentAuth
+):
+    with _request_slot():
+        clean = nvidia_ai.sanitize_photo(payload.image_base64, max_side=1600)
+        _budget(db, auth)
+        result = nvidia_ai.transcribe_document(clean)
+        try:
+            _active(db, auth)
+        except SQLAlchemyError:
+            raise nvidia_ai.unavailable() from None
+    return SuccessResponse(data=result, meta=build_meta(request))
 
 
 @router.post("/food-photo", response_model=SuccessResponse[PhotoResult])

@@ -53,6 +53,63 @@ void main() {
   late DemoRepository repository;
   setUpAll(() async => repository = await DemoRepository.load());
 
+  testWidgets('grocery game hides and recalls the list at large text', (
+    tester,
+  ) async {
+    await launchGame(tester, const GroceryMemoryGame(), 1.8);
+    const foods = ['사과', '달걀', '감자', '두부', '우유', '당근', '배추', '바나나'];
+    for (var round = 1; round <= 3; round++) {
+      final targets = foods
+          .where((food) => find.text(food).evaluate().isNotEmpty)
+          .toList();
+      expect(targets, hasLength(round == 1 ? 2 : 3));
+      await tapVisible(tester, find.text('다 기억했어요'));
+      for (final food in targets) {
+        await tapVisible(tester, find.text(food));
+      }
+      if (round < 3) await tapVisible(tester, find.text('다음 장보기'));
+    }
+    expect(find.text('장보기 목록을 모두 기억했어요!'), findsOneWidget);
+  });
+
+  testWidgets('odd picture game finds one different icon in each round', (
+    tester,
+  ) async {
+    await launchGame(tester, const OddPictureGame(), 1.8);
+    for (var round = 0; round < 4; round++) {
+      final icons = <IconData?, List<Finder>>{};
+      for (var index = 0; index < (round < 2 ? 6 : 9); index++) {
+        final finder = find.byKey(ValueKey('odd-tile-$index'));
+        final tile = tester.widget<OutlinedButton>(finder);
+        (icons[(tile.child! as Icon).icon] ??= []).add(finder);
+      }
+      await tapVisible(
+        tester,
+        icons.values.singleWhere((tiles) => tiles.length > 1).first,
+      );
+      expect(find.text('같은 그림이에요. 다른 그림을 찾아보세요.'), findsOneWidget);
+      await tapVisible(
+        tester,
+        icons.values.singleWhere((tiles) => tiles.length == 1).single,
+      );
+      await tapVisible(tester, find.text(round == 3 ? '마치기' : '다음 문제'));
+    }
+    expect(find.text('다른 그림을 모두 찾았어요!'), findsOneWidget);
+  });
+
+  testWidgets('everyday order waits for the right step before advancing', (
+    tester,
+  ) async {
+    await launchGame(tester, const EverydayOrderGame(), 1.8);
+    await tapVisible(tester, find.text('편지를 봉투에 넣기'));
+    expect(find.text('그 전에 할 일이 있어요. 다시 골라 보세요.'), findsOneWidget);
+    await tapVisible(tester, find.text('편지지에 글 쓰기'));
+    await tapVisible(tester, find.text('편지를 봉투에 넣기'));
+    await tapVisible(tester, find.text('우표를 붙인 봉투를 우체통에 넣기'));
+    await tapVisible(tester, find.text('다음 문제'));
+    expect(find.text('기념사진 인화하기'), findsOneWidget);
+  });
+
   for (final scale in [1.0, 1.4]) {
     testWidgets('numbers reject out of order, finish and restart at $scale', (
       tester,

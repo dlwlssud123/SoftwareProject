@@ -16,12 +16,19 @@ import 'package:valueflow/theme.dart';
 
 class _Ai implements AiApi {
   int calls = 0;
+  int documentCalls = 0;
   final response = Completer<PhotoRecognition>();
 
   @override
   Future<PhotoRecognition> photo(Uint8List bytes, CancelToken token) {
     calls++;
     return response.future;
+  }
+
+  @override
+  Future<String?> documentPhoto(Uint8List bytes, CancelToken token) async {
+    documentCalls++;
+    return '주민센터 안내';
   }
 
   @override
@@ -59,7 +66,11 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  Future<void> launch(WidgetTester tester, {double scale = 1}) async {
+  Future<void> launch(
+    WidgetTester tester, {
+    double scale = 1,
+    bool document = false,
+  }) async {
     ai = _Ai();
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -80,7 +91,8 @@ void main() {
             repository: repository,
             settings: AppSettings(),
             aiApi: ai,
-            intakeApi: _Intake(),
+            intakeApi: document ? null : _Intake(),
+            document: document,
           ),
           bottomNavigationBar: const SizedBox(height: 64),
         ),
@@ -89,7 +101,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> choose(WidgetTester tester, String label) async {
+  Future<void> choose(
+    WidgetTester tester,
+    String label, {
+    bool opensConsent = false,
+  }) async {
     await tester.scrollUntilVisible(
       find.text(label),
       160,
@@ -102,8 +118,38 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text(label));
-    await tester.pumpAndSettle();
+    if (opensConsent) {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
+
+  testWidgets('document assistant asks consent and shows readable OCR text', (
+    tester,
+  ) async {
+    await launch(tester, scale: 1.4, document: true);
+    await choose(tester, '앨범에서 선택하기');
+    await choose(tester, '사진 글자 읽기', opensConsent: true);
+    expect(find.text('사진 속 글자를 AI로 읽을까요?'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(ai.documentCalls, 0);
+    await choose(tester, '사진 글자 읽기', opensConsent: true);
+    await tester.tap(find.text('동의하고 이용'));
+    for (var attempt = 0; attempt < 20 && ai.documentCalls == 0; attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(ai.documentCalls, 1);
+    expect(ai.calls, 0);
+    expect(find.text('주민센터 안내'), findsOneWidget);
+    expect(find.text('글자 읽어주기'), findsOneWidget);
+  });
 
   for (final (label, source) in [('사진 촬영하기', 0), ('앨범에서 선택하기', 1)]) {
     for (final scale in [1.0, 1.8]) {

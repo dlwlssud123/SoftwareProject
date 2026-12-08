@@ -207,6 +207,42 @@ class _ContentScreenState extends State<ContentScreen> {
                               ),
                             ),
                           ),
+                          ServiceButton(
+                            key: const Key('grocery-memory-start'),
+                            title: '장보기 기억',
+                            subtitle: '아까 본 장보기 물건을 골라요',
+                            icon: Icons.shopping_basket_outlined,
+                            background: const Color(0xFFE4EEDC),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const GroceryMemoryGame(),
+                              ),
+                            ),
+                          ),
+                          ServiceButton(
+                            key: const Key('odd-picture-start'),
+                            title: '다른 그림 찾기',
+                            subtitle: '무리 속 다른 그림 하나를 찾아요',
+                            icon: Icons.search_rounded,
+                            background: const Color(0xFFE5EDF5),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const OddPictureGame(),
+                              ),
+                            ),
+                          ),
+                          ServiceButton(
+                            key: const Key('everyday-order-start'),
+                            title: '생활 순서 맞추기',
+                            subtitle: '익숙한 일의 순서를 맞춰요',
+                            icon: Icons.format_list_numbered_rounded,
+                            background: const Color(0xFFFAEACF),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const EverydayOrderGame(),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ] else ...[

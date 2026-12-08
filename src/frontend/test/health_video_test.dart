@@ -179,9 +179,11 @@ void main() {
       final server = _Server();
       const channel = MethodChannel('plugins.flutter.io/url_launcher');
       final links = <String>[];
+      final calls = <MethodCall>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
       ) async {
+        calls.add(call);
         links.add((call.arguments as Map)['url'] as String);
         return true;
       });
@@ -201,11 +203,27 @@ void main() {
         ),
       );
       await tap(tester, find.byKey(const Key('playground-videos')));
+      final thumbnail = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is NetworkImage,
+      );
+      expect(thumbnail, findsOneWidget);
+      expect(
+        (tester.widget<Image>(thumbnail).image as NetworkImage).url,
+        'https://i.ytimg.com/vi/REfwqrdhab4/hqdefault.jpg',
+      );
       await tap(tester, find.byKey(const Key('health-video-chair-stretching')));
       expect(find.text('게시 기관: 인천광역시서구체육회'), findsOneWidget);
       expect(links, isEmpty);
       await tap(tester, find.byKey(const Key('health-video-play')));
-      expect(links, ['https://www.youtube.com/watch?v=REfwqrdhab4']);
+      expect(links, [
+        'https://www.youtube.com/embed/REfwqrdhab4?playsinline=1',
+      ]);
+      expect((calls.single.arguments as Map)['useWebView'], isTrue);
+      expect((calls.single.arguments as Map)['headers'], {
+        'Referer': 'https://com.valueflow.valueflow/',
+      });
+      await tap(tester, find.text('YouTube에서 열기'));
+      expect(links.last, 'https://www.youtube.com/watch?v=REfwqrdhab4');
       await tap(tester, find.text('기관 출처 보기'));
       expect(links.last, source);
     },
@@ -270,6 +288,9 @@ void main() {
       ),
     );
     await tap(tester, find.byKey(const Key('health-video-play')));
-    expect(find.text('연결할 수 없어요. 인터넷 연결과 브라우저를 확인해 주세요.'), findsOneWidget);
+    expect(
+      find.text('앱에서 영상을 열지 못했어요. 아래 YouTube 버튼으로 다시 열 수 있어요.'),
+      findsOneWidget,
+    );
   });
 }

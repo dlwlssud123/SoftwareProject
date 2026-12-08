@@ -17,9 +17,44 @@ from app.core.auth import AuthContext, current_auth
 from app.core.database import get_db
 from app.jobs.import_welfare import apply_import, prepare_import
 from app.models import SavedWelfareService, WelfareRevision, WelfareService
+from app.services.welfare_catalog import recommend_services
 
 BASE = "/api/v1/welfare"
 SAVED = "/api/v1/saved-welfare"
+
+
+def test_age_matching_for_young_and_older_adults():
+    from types import SimpleNamespace
+
+    rows = [
+        ("store", "경로우대업소 보상", "연령 제한 없음"),
+        ("longevity", "장수어르신축하물품지원사업", "만 100세 이상 어르신"),
+        ("young", "청년 지원", "만 19~34세"),
+        ("all", "주민 상담", "전 연령"),
+        ("senior", "어르신 교통 지원", "만 65세 이상"),
+        ("unknown", "일반 안내", "소득과 거주 조건을 확인하세요"),
+    ]
+    candidates = [
+        (
+            (
+                SimpleNamespace(source_id=key),
+                SimpleNamespace(title=title, target_text=target),
+            ),
+            "전국",
+            "national",
+        )
+        for key, title, target in rows
+    ]
+
+    def found(age):
+        return {
+            row[0].source_id for row, _ in recommend_services(candidates, age, None)
+        }
+
+    assert found(20) == {"young", "all"}
+    assert found(35) == {"all"}
+    assert found(65) == {"all", "senior", "unknown"}
+    assert found(100) == {"all", "senior", "unknown", "longevity"}
 
 
 def catalog_snapshot(tmp_path, source):
@@ -178,11 +213,11 @@ def test_recommendations_rank_source_cues_without_determining_eligibility(welfar
     assert any("65" in reason for reason in data["items"][2]["reasons"])
     assert any("1인" in reason for reason in data["items"][2]["reasons"])
     assert any("확정하지" in warning for warning in data["warnings"])
-    assert data["rules_version"] == "welfare-candidates-v1"
+    assert data["rules_version"] == "welfare-candidates-v2"
     under_age = client.post(
         f"{BASE}/recommendations", json={"age": 50, "region": "대구"}
     ).json()["data"]
-    assert len(under_age["items"]) == 3
+    assert under_age["items"] == []
     assert any("노년층" in warning for warning in under_age["warnings"])
     assert not any(
         "65" in reason for item in under_age["items"] for reason in item["reasons"]

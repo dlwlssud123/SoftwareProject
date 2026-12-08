@@ -146,7 +146,7 @@ class AssistantScreen extends StatelessWidget {
         children: [
           ServiceButton(
             title: '사진 도우미',
-            subtitle: '안내문·약 봉투 살펴보기',
+            subtitle: '안내문·약 봉투 글자를 크게 보고 듣기',
             icon: Icons.photo_camera_outlined,
             background: const Color(0xFFEAF3FC),
             onTap: () => Navigator.of(context).push(
@@ -155,6 +155,7 @@ class AssistantScreen extends StatelessWidget {
                   repository: repository,
                   settings: settings,
                   document: true,
+                  aiApi: aiApi,
                 ),
               ),
             ),
@@ -200,7 +201,7 @@ class AssistantScreen extends StatelessWidget {
       Text(
         aiApi == null
             ? '서버 연결이 없어 사용법 예시 대화를 제공해요.'
-            : 'AI는 생활·요리 참고용이에요. 음식 사진과 식사 기록은 식사 기록·영양분석에서 확인해 주세요. 안내문·약 봉투 AI 풀이는 아직 제공하지 않아요.',
+            : 'AI는 생활·요리 참고용이에요. 음식 사진과 식사 기록은 식사 기록·영양분석에서 확인해 주세요.',
         style: TextStyle(fontSize: 14, color: muted, height: 1.5),
       ),
     ],

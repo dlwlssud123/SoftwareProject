@@ -11,8 +11,15 @@ from sqlalchemy import and_, or_, select
 from app.models import WelfareRevision, WelfareService
 from app.schemas.catalog import WelfareRecord
 
-RULES_VERSION = "welfare-candidates-v1"
-_MIN_AGE = re.compile(r"(?:만\s*)?(\d{1,3})\s*세\s*이상")
+RULES_VERSION = "welfare-candidates-v2"
+_AGE_BAND = re.compile(
+    r"(?:만\s*)?(\d{1,3})\s*(?:세\s*)?(?:이상\s*)?"
+    r"(?:[~～∼–-]|부터)\s*(?:만\s*)?(\d{1,3})\s*세\s*(이하|미만|까지)?"
+)
+_AGE_BOUND = re.compile(r"(?:만\s*)?(\d{1,3})\s*세\s*(이상|초과|이하|미만)")
+_ANY_AGE = re.compile(r"전\s*연령|모든\s*연령|(?:연령|나이)\s*(?:제한\s*)?(?:없|무관)")
+_STORE_SUPPORT = re.compile(r"경로\s*우대\s*업소.*(?:보상|지원)")
+_OLDER_ADULT = 65
 _ALONE = re.compile(r"독거|홀로|1\s*인\s*가구|일인\s*가구")
 
 
@@ -129,23 +136,50 @@ def matching_services(rows, region: str | None, district: str | None, as_of: dat
     return [], [(candidate.row, "", candidate.scope) for candidate in current]
 
 
+def _age_match(target: str, age: int) -> tuple[bool | None, str | None]:
+    """Use a single readable rule; several unrelated ages may refer to other people."""
+    bands = list(_AGE_BAND.finditer(target))
+    rest = _AGE_BAND.sub(" ", target)
+    bounds = list(_AGE_BOUND.finditer(rest))
+    if len(bands) == 1 and not bounds:
+        band = bands[0]
+        low, high = int(band[1]), int(band[2])
+        if band[3] == "미만":
+            high -= 1
+        if 0 <= low <= high <= 120:
+            return low <= age <= high, band[0]
+    if not bands and len(bounds) == 1:
+        bound = bounds[0]
+        number = int(bound[1])
+        if 0 <= number <= 120:
+            fits = {
+                "이상": age >= number,
+                "초과": age > number,
+                "이하": age <= number,
+                "미만": age < number,
+            }
+            return fits[bound[2]], bound[0]
+    if not bands and not bounds and (all_ages := _ANY_AGE.search(target)):
+        return True, all_ages[0]
+    return None, None
+
+
 def recommend_services(matches, age: int, lives_alone: bool | None):
     ranked = []
     for row, region_reason, region_scope in matches:
         _, revision = row
+        if _STORE_SUPPORT.search(revision.title):
+            continue
         reasons = [region_reason]
         score = 0
-        # These are ranking cues quoted from source text, not eligibility rules.
-        # Income, disability, household and application conditions still need review.
-        age_cue = next(
-            (
-                match.group(0)
-                for match in _MIN_AGE.finditer(revision.target_text)
-                if age >= int(match.group(1))
-            ),
-            None,
-        )
-        if age_cue:
+        fits_age, age_cue = _age_match(revision.target_text, age)
+        if fits_age is False:
+            continue
+        # The ingested catalog is tagged as older-adult services. For other ages,
+        # require affirmative age evidence before showing a candidate.
+        if age < _OLDER_ADULT and fits_age is not True:
+            continue
+        if fits_age and age_cue:
             reasons.append(
                 f"지원 대상 원문에 ‘{age_cue}’ 안내가 있어요. 세부 조건을 확인해 주세요."
             )

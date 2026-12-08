@@ -88,6 +88,25 @@ class AiApi {
     );
   }
 
+  Future<String?> documentPhoto(Uint8List bytes, CancelToken token) {
+    if (bytes.isEmpty || bytes.length > 2 * 1024 * 1024) {
+      throw const ApiException(ApiErrorType.badResponse, '2MB 이하의 사진을 골라 주세요.');
+    }
+    return _send('document-photo', {'image_base64': base64Encode(bytes)}, (
+      row,
+    ) {
+      final value = row['text'];
+      if (!row.containsKey('text') ||
+          (value != null &&
+              (value is! String ||
+                  value.trim().isEmpty ||
+                  value.runes.length > 2000))) {
+        throw const FormatException('Invalid document transcription');
+      }
+      return value as String?;
+    }, token);
+  }
+
   Future<IngredientEstimate> ingredients(
     String name,
     int grams,

@@ -400,7 +400,11 @@ void main() {
     server.empty = true;
     await tester.tap(find.text('다시 불러오기'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('검색된 복지 정보가 없어요.'), findsOneWidget);
+    expect(
+      find.textContaining('이 나이와 지역에서 안내할 수 있는 사업을 찾지 못했어요.'),
+      findsOneWidget,
+    );
+    expect(find.text('복지로에서 더 찾아보기'), findsOneWidget);
   });
 
   testWidgets('저장하지 않은 메모를 뒤로갈 때 유지 또는 폐기를 선택한다', (tester) async {

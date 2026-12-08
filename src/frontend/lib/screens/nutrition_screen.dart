@@ -39,36 +39,52 @@ class _NutritionScreenState extends State<NutritionScreen> {
   XFile? photo;
   bool example = false, analyzed = false, picking = false;
   bool _analyzing = false, _consented = false;
-  String? _aiError;
+  String? _aiError, _documentText;
   CancelToken? _request;
 
   Future<void> _analyze() async {
     if (_analyzing ||
         photo == null ||
         widget.aiApi == null ||
-        widget.intakeApi == null) {
+        (!widget.document && widget.intakeApi == null)) {
       return;
     }
     setState(() {
       _analyzing = true;
       _aiError = null;
+      _documentText = null;
+      analyzed = false;
     });
     try {
-      if (!_consented) {
-        final allowed = await confirmAiProcessing(context, photo: true);
+      if (widget.document || !_consented) {
+        final allowed = await confirmAiProcessing(
+          context,
+          photo: true,
+          document: widget.document,
+        );
         if (!allowed || !mounted) return;
         _consented = true;
       }
       final chosen = photo!;
       if (await chosen.length() > 2 * 1024 * 1024) {
-        throw const ApiException(
+        throw ApiException(
           ApiErrorType.badResponse,
-          '2MB 이하의 음식 사진을 골라 주세요.',
+          widget.document ? '2MB 이하의 사진을 골라 주세요.' : '2MB 이하의 음식 사진을 골라 주세요.',
         );
       }
       final bytes = await chosen.readAsBytes();
       if (!mounted) return;
       _request = CancelToken();
+      if (widget.document) {
+        final result = await widget.aiApi!.documentPhoto(bytes, _request!);
+        if (mounted) {
+          setState(() {
+            _documentText = result;
+            analyzed = true;
+          });
+        }
+        return;
+      }
       final result = await widget.aiApi!.photo(bytes, _request!);
       if (!mounted) return;
       final saved = await Navigator.of(context).push<SavedIntake>(
@@ -93,6 +109,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
   @override
   void dispose() {
     _request?.cancel();
+    if (widget.document) widget.settings.stop();
     super.dispose();
   }
 
@@ -115,21 +132,26 @@ class _NutritionScreenState extends State<NutritionScreen> {
     try {
       final image = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 80,
+        maxWidth: widget.document ? 1600 : 1024,
+        maxHeight: widget.document ? 1600 : 1024,
+        imageQuality: widget.document ? 90 : 80,
       );
       if (mounted && image != null) {
-        UsageRecorder.current?.record(
-          'photo_selected',
-          'nutrition',
-          action: 'open',
-        );
+        if (widget.document) {
+          widget.settings.stop();
+        } else {
+          UsageRecorder.current?.record(
+            'photo_selected',
+            'nutrition',
+            action: 'open',
+          );
+        }
         setState(() {
           photo = image;
           example = false;
           analyzed = false;
           _aiError = null;
+          _documentText = null;
         });
       }
     } catch (_) {
@@ -234,7 +256,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
         ),
         const SizedBox(height: 18),
         Notice(
-          !widget.document && widget.aiApi != null
+          widget.document
+              ? widget.aiApi != null
+                    ? '글자를 가까이에서 선명하게 찍어 주세요. 결과는 원본과 대조해 주세요. 약 이름과 복용법이 헷갈리면 약국에 확인해 주세요.'
+                    : '서버에 연결하면 사진 속 글자를 크게 보거나 읽어 들을 수 있어요.'
+              : widget.aiApi != null
               ? '사진에서 음식을 찾고 예상 1인분으로 영양을 확인해요. 음식과 양을 직접 바꿀 수 있어요.'
               : '사진 선택과 예시 결과를 체험할 수 있어요. 이 화면의 AI 분석은 연결되지 않았어요.',
           color: Color(0xFF875200),
@@ -258,6 +284,42 @@ class _NutritionScreenState extends State<NutritionScreen> {
           icon: const Icon(Icons.photo_library_rounded),
           label: Text(hasPhoto ? '다른 사진 선택하기' : '앨범에서 선택하기'),
         ),
+        if (widget.document && widget.aiApi != null && photo != null) ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: const Key('document-photo-analyze'),
+            onPressed: picking || _analyzing ? null : _analyze,
+            icon: const Icon(Icons.text_fields),
+            label: Text(_analyzing ? '글자를 읽는 중이에요…' : '사진 글자 읽기'),
+          ),
+          if (_analyzing) const LinearProgressIndicator(),
+          if (_aiError case final error?)
+            Text(error, semanticsLabel: '사진 글자 읽기 오류. $error'),
+          if (analyzed)
+            Semantics(
+              liveRegion: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionTitle('사진에서 읽은 글자'),
+                  if (_documentText case final text?) ...[
+                    SelectableText(
+                      text,
+                      style: const TextStyle(fontSize: 22, height: 1.6),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          readAloud(context, widget.settings, text),
+                      icon: const Icon(Icons.volume_up_outlined),
+                      label: const Text('글자 읽어주기'),
+                    ),
+                  ] else
+                    const Text('읽을 수 있는 글자가 없어요. 밝은 곳에서 다시 찍어 주세요.'),
+                ],
+              ),
+            ),
+        ],
         if (!widget.document && widget.aiApi == null) ...[
           const SizedBox(height: 14),
           OutlinedButton.icon(
@@ -316,7 +378,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
         ],
         const SizedBox(height: 20),
         Text(
-          !widget.document && widget.aiApi != null
+          widget.document && widget.aiApi != null
+              ? '동의 후 사진을 전송해요. 사진과 읽은 글자는 서버에 저장하지 않아요.'
+              : widget.aiApi != null
               ? '음식 찾기를 누르면 사진이 서버와 NVIDIA로 전송돼요. 분석 후 우리 서버에는 사진을 보관하지 않아요.'
               : '사진을 별도로 보관하거나 서버로 전송하지 않아요.',
           style: TextStyle(fontSize: 14, color: muted, height: 1.5),

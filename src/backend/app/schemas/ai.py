@@ -75,6 +75,20 @@ class PhotoRequest(ExternalProcessing):
     image_base64: Annotated[str, StringConstraints(min_length=32, max_length=2800000)]
 
 
+class DocumentText(ContractModel):
+    text: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+        ]
+        | None
+    )
+
+    @field_validator("text")
+    @classmethod
+    def valid_text(cls, value):
+        return ChatRequest.valid_text(value) if value is not None else None
+
+
 class RecognizedDish(ContractModel):
     name: ShortText
     confidence: Literal["high", "medium", "low"]
