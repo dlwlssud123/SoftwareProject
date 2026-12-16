@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import '../services/account.dart';
 import '../services/settings.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'account_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({required this.settings, super.key});
+  const SettingsScreen({required this.settings, this.account, super.key});
   final AppSettings settings;
+  final Account? account;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: settings,
@@ -15,6 +18,7 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
+          if (account case final auth?) AccountSettings(account: auth),
           const SectionTitle('글자 크기'),
           Container(
             padding: const EdgeInsets.all(14),
@@ -76,8 +80,9 @@ class SettingsScreen extends StatelessWidget {
           ),
           TextButton(onPressed: settings.stop, child: const Text('읽어주기 중지')),
           const SectionTitle('개인정보 안내'),
-          const Notice(
-            '입력한 개인·건강 정보는 이번 추천에만 사용하고 서버로 보내지 않아요. 사진을 별도로 보관하거나 전송하지 않아요. 글자 크기와 음성 설정만 기기에 저장해요.',
+          Notice(
+            '발표용 추천에 입력한 정보는 그 추천에만 사용해요. 사진을 별도로 보관하거나 전송하지 않아요.'
+            '${account == null ? '' : ' 추천 조건 관리에서 동의하고 저장한 항목은 서버에 보관돼요.'}',
             color: muted,
           ),
           const SectionTitle('앱 정보'),

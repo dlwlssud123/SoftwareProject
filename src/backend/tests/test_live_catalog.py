@@ -23,7 +23,8 @@ def api_db(pg_connection, client):
 
 
 def test_profile_requires_consent_and_keeps_users_separate(api_db):
-    client, _ = api_db
+    client, db = api_db
+    db.execute(text("SET TIME ZONE 'Asia/Seoul'"))
     _, headers = guest(client)
     _, other_headers = guest(client)
     assert client.get("/api/v1/profile").status_code == 401
@@ -50,6 +51,7 @@ def test_profile_requires_consent_and_keeps_users_separate(api_db):
     assert created.headers["Cache-Control"] == "no-store"
     initial = created.json()["data"]
     assert initial["preferences"]["age"] == 70
+    assert initial["consented_at"].endswith("Z")
     assert client.get("/api/v1/profile", headers=other_headers).json()["data"] is None
     updated = client.patch(
         "/api/v1/profile",
@@ -62,6 +64,7 @@ def test_profile_requires_consent_and_keeps_users_separate(api_db):
     assert updated["preferences"]["region"] == "대구"
     assert updated["preferences"]["exclude_allergens"] == []
     assert updated["consented_at"] == initial["consented_at"]
+    assert updated["updated_at"].endswith("Z")
     assert client.delete("/api/v1/profile", headers=other_headers).status_code == 200
     assert client.get("/api/v1/profile", headers=headers).json()["data"] == updated
     assert (

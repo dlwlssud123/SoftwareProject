@@ -29,14 +29,56 @@ class ApiClient {
   Future<T> get<T>(
     String path, {
     Map<String, dynamic>? query,
+    String? token,
     required T Function(Object? json) parse,
-  }) => _send(() => _dio.get<Object?>(path, queryParameters: query), parse);
+  }) => _send(
+    () => _dio.get<Object?>(
+      path,
+      queryParameters: query,
+      options: _options(token),
+    ),
+    parse,
+  );
 
   Future<T> post<T>(
     String path, {
     Object? body,
+    String? token,
+    bool followRedirects = true,
     required T Function(Object? json) parse,
-  }) => _send(() => _dio.post<Object?>(path, data: body), parse);
+  }) => _send(
+    () => _dio.post<Object?>(
+      path,
+      data: body,
+      options: _options(token, followRedirects: followRedirects),
+    ),
+    parse,
+  );
+
+  Future<T> delete<T>(
+    String path, {
+    required String token,
+    required T Function(Object? json) parse,
+  }) =>
+      _send(() => _dio.delete<Object?>(path, options: _options(token)), parse);
+
+  Future<T> patch<T>(
+    String path, {
+    required Object body,
+    required String token,
+    required T Function(Object? json) parse,
+  }) => _send(
+    () => _dio.patch<Object?>(path, data: body, options: _options(token)),
+    parse,
+  );
+
+  Options? _options(String? token, {bool followRedirects = true}) {
+    if (token == null && followRedirects) return null;
+    return Options(
+      followRedirects: false,
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+  }
 
   Future<T> _send<T>(
     Future<Response<Object?>> Function() request,

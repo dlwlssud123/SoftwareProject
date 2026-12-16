@@ -26,8 +26,8 @@ def _result(
         if profile is None
         else ProfileData(
             preferences=Preferences.model_validate(profile.preferences),
-            consented_at=profile.consented_at,
-            updated_at=profile.updated_at,
+            consented_at=profile.consented_at.astimezone(UTC),
+            updated_at=profile.updated_at.astimezone(UTC),
         )
     )
     return ProfileResponse(data=data, meta=build_meta(request))
